@@ -8,6 +8,7 @@
 
 A lightweight native network monitor for Windows, written in Rust.
 
+[![Download](https://img.shields.io/github/v/release/xhmrnz/netlens?label=download&color=2ea043)](https://github.com/xhmrnz/netlens/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-orange.svg)
 ![Windows](https://img.shields.io/badge/Windows-10_%7C_11-0078d4.svg)
@@ -42,14 +43,23 @@ and what can you do about it.**
 
 ## Try it
 
-There is no prebuilt download yet, so build it once (see [Build](#build)), then:
+1. **[Download NetLens.exe](https://github.com/xhmrnz/netlens/releases/latest/download/NetLens.exe)** (8 MB, 64-bit Windows 10 or 11).
+2. Double-click it. There is nothing to install.
+3. Type an address such as `example.com`, `192.168.1.10`, or `server:443` for TCP.
+
+> **Windows may show "Windows protected your PC".** NetLens is not signed with a paid certificate yet. Click
+> **More info**, then **Run anyway**. To check your download first, compare its SHA-256 with the one on the
+> [release page](https://github.com/xhmrnz/netlens/releases/latest):
+>
+> ```powershell
+> Get-FileHash NetLens.exe
+> ```
+
+To look around without sending anything to your network, open it with sample data:
 
 ```powershell
-.\dist\NetLens.exe --demo
+.\NetLens.exe --demo
 ```
-
-This opens NetLens with sample data and sends nothing to your network. For real monitoring, start it without `--demo`
-and type an address such as `example.com`, `192.168.1.10`, or `server:443` for TCP.
 
 Click **Diagnose** at the top to see the verdict. It stays hidden until you ask for it.
 
@@ -163,7 +173,7 @@ Product names belong to their owners.
 
 ## Build
 
-You need [Rust](https://rustup.rs) and GCC from WinLibs. Visual Studio is not required.
+Only needed if you want to change the code. You need [Rust](https://rustup.rs) and GCC from WinLibs. Visual Studio is not required.
 
 ```powershell
 winget install Rustlang.Rustup BrechtSanders.WinLibs.POSIX.UCRT

@@ -563,8 +563,8 @@ impl App {
             Update::Failed => (t!("Could not reach GitHub", "GitHub tidak bisa dihubungi").into(), p.bad),
         };
         if let Update::New(_) = self.update {
-            if ui.add(btn(t!("Open GitHub", "Buka GitHub"))).clicked() {
-                crate::report::open(Path::new(about::REPO));
+            if ui.add(btn(t!("Download", "Unduh"))).clicked() {
+                crate::report::open(Path::new(&format!("{}/releases/latest", about::REPO)));
             }
         } else if ui.add_enabled(!self.core().demo && self.update != Update::Checking, btn(t!("Check for updates", "Cek pembaruan"))).clicked() {
             let (tx, rx) = channel();

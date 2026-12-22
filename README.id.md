@@ -8,6 +8,7 @@
 
 Pemantau jaringan yang ringan untuk Windows, ditulis dengan Rust.
 
+[![Unduh](https://img.shields.io/github/v/release/xhmrnz/netlens?label=unduh&color=2ea043)](https://github.com/xhmrnz/netlens/releases/latest)
 [![Lisensi: MIT](https://img.shields.io/badge/lisensi-MIT-blue.svg)](LICENSE)
 ![Rust](https://img.shields.io/badge/Rust-edisi_2024-orange.svg)
 ![Windows](https://img.shields.io/badge/Windows-10_%7C_11-0078d4.svg)
@@ -42,14 +43,23 @@ dan apa yang bisa dilakukan.**
 
 ## Mencoba
 
-Belum ada file siap unduh, jadi bangun dulu sekali (lihat [Membangun](#membangun)), lalu:
+1. **[Unduh NetLens.exe](https://github.com/xhmrnz/netlens/releases/latest/download/NetLens.exe)** (8 MB, Windows 10 atau 11 versi 64-bit).
+2. Klik dua kali. Tidak ada yang perlu dipasang.
+3. Ketik alamat seperti `example.com`, `192.168.1.10`, atau `server:443` untuk TCP.
+
+> **Windows mungkin menampilkan "Windows protected your PC".** NetLens belum ditandatangani dengan sertifikat
+> berbayar. Klik **More info**, lalu **Run anyway**. Untuk memeriksa file dulu, cocokkan SHA-256-nya dengan yang
+> tertulis di [halaman rilis](https://github.com/xhmrnz/netlens/releases/latest):
+>
+> ```powershell
+> Get-FileHash NetLens.exe
+> ```
+
+Untuk melihat-lihat tanpa mengirim apa pun ke jaringan Anda, buka dengan data contoh:
 
 ```powershell
-.\dist\NetLens.exe --demo
+.\NetLens.exe --demo
 ```
-
-NetLens terbuka dengan data contoh dan tidak mengirim apa pun ke jaringan Anda. Untuk pemantauan sungguhan, jalankan
-tanpa `--demo`, lalu ketik alamat seperti `example.com`, `192.168.1.10`, atau `server:443` untuk TCP.
 
 | Yang ingin dilakukan | Caranya |
 |---|---|
@@ -171,7 +181,7 @@ adalah milik pemiliknya masing-masing.
 
 ## Membangun
 
-Perlu [Rust](https://rustup.rs) dan GCC dari WinLibs. Visual Studio tidak diperlukan.
+Hanya perlu kalau Anda ingin mengubah kodenya. Perlu [Rust](https://rustup.rs) dan GCC dari WinLibs. Visual Studio tidak diperlukan.
 
 ```powershell
 winget install Rustlang.Rustup BrechtSanders.WinLibs.POSIX.UCRT
