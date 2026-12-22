@@ -1,10 +1,12 @@
 pub mod chart;
 pub mod panels;
+pub mod remove;
 pub mod theme;
 
 use crate::about::{self, Update};
 use crate::{Core, t, tf};
 use crate::diagnose::{HopIn, Level, Note, Seg, fmt_ms, fmt_pct, suitability};
+use crate::install::Place;
 use crate::lang::{Lang, num};
 use crate::link::LinkKind;
 use crate::model::{Event, EventKind, Mode, Target};
@@ -108,6 +110,9 @@ pub struct App {
     pub diagnosis: bool,
     update: Update,
     update_rx: Option<Receiver<Update>>,
+    /// Tempat NetLens dipasang, dan pemasangan yang sedang berjalan.
+    place: Option<Place>,
+    setup: Option<Receiver<Result<(), String>>>,
     started: Instant,
     /// Memori (MB) dan CPU (% satu inti) NetLens sendiri, satu sampel per detik.
     usage: VecDeque<(f32, f32)>,
@@ -183,6 +188,9 @@ impl App {
             diagnosis: false,
             update: Update::Unknown,
             update_rx: None,
+            // Tes tidak boleh melihat atau mengubah pemasangan yang asli.
+            place: if cfg!(test) { None } else { Place::user() },
+            setup: None,
             started: Instant::now(),
             usage: VecDeque::from([(about::memory() as f32 / 1e6, 0.0)]),
             usage_last: (Instant::now(), about::cpu_seconds()),
@@ -290,7 +298,7 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
-            logo(ui.painter(), r, p);
+            logo(ui.painter(), r);
             ui.label(RichText::new("NetLens").font(bold(18.0)).color(p.ink));
             if self.core().demo {
                 ui.label(RichText::new(t!("sample data", "data contoh")).size(12.0).color(p.warn)).on_hover_text(t!("Demo mode: nothing is measured", "Mode demo: tidak ada pengukuran"));
@@ -873,6 +881,14 @@ impl App {
 
     fn dialogs(&mut self, ctx: &egui::Context, p: &Pal) {
         self.sample_usage();
+        if let Some(r) = self.setup.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.setup = None;
+            let msg = match r {
+                Ok(()) => t!("NetLens is now in the Start menu", "NetLens sekarang ada di menu Start").into(),
+                Err(e) => tf!("Could not install: {e}", "Gagal memasang: {e}"),
+            };
+            self.toast = Some((msg, None, Instant::now()));
+        }
         self.windows(ctx, p);
         if let Some((msg, path, at)) = self.toast.clone() {
             if at.elapsed() > Duration::from_secs(8) {
@@ -925,10 +941,19 @@ fn legend(ui: &mut Ui, p: &Pal, c: Color32, s: &str) {
     ui.painter().galley(pos2(r.left() + 14.0, r.center().y - g.size().y / 2.0), g, p.ink2);
 }
 
-fn logo(q: &Painter, r: Rect, p: &Pal) {
-    q.rect_filled(r, 6.0, p.blue);
-    let at = |x: f32, y: f32| pos2(r.left() + x * r.width(), r.top() + y * r.height());
-    q.line(vec![at(0.14, 0.58), at(0.34, 0.58), at(0.45, 0.24), at(0.6, 0.78), at(0.7, 0.5), at(0.86, 0.5)], Stroke::new(2.0, Color32::WHITE));
+fn logo(q: &Painter, r: Rect) {
+    // Warnanya sama di kedua tema, seperti ikon programnya.
+    q.rect_filled(r, r.width() * 0.22, theme::LIGHT.blue);
+    let w = (r.width() * 0.092).max(2.7);
+    // Denyut jaringan yang membentuk huruf N lalu L.
+    let v = [(0.13, 0.56), (0.33, 0.56), (0.33, 0.23), (0.58, 0.77), (0.73, 0.67), (0.87, 0.67)]
+        .map(|(x, y)| pos2(r.left() + x * r.width(), r.top() + y * r.height()));
+    for a in v {
+        q.circle_filled(a, w / 2.0, Color32::WHITE);
+    }
+    for s in v.windows(2) {
+        q.line_segment([s[0], s[1]], Stroke::new(w, Color32::WHITE));
+    }
 }
 
 /// Kartu satu target. Hasil: (kartu diklik, tombol hapusnya diklik).
@@ -1205,7 +1230,7 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::atomic::Ordering;
     use crate::stats::LOST;
@@ -1219,7 +1244,7 @@ mod tests {
         time: f64,
     }
 
-    fn collect(s: &Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
+    pub fn collect(s: &Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
         match s {
             Shape::Vec(v) => v.iter().for_each(|s| collect(s, clip, out)),
             Shape::Text(t) => {
@@ -1586,6 +1611,38 @@ mod tests {
         r.click(&ico::CLOSE.to_string());
         assert!(!r.has("Built with") && !r.has("Network owner"));
         r.close();
+    }
+
+    #[test]
+    fn install_button_installs_and_then_offers_removal() {
+        crate::lang::set(Lang::En);
+        let mut r = Rig::new("pasang");
+        r.app.panel = Some(Tab::Settings);
+        r.frame(vec![]);
+        r.frame(vec![]);
+        assert!(r.has("Saved reports") && !r.has("Not installed"));
+        let d = std::env::temp_dir().join(format!("netlens-uji-tombol-{}", std::process::id()));
+        let place = Place::test(&d);
+        r.app.place = Some(place.clone());
+        r.frame(vec![]);
+        r.frame(vec![]);
+        assert!(r.has("Not installed"));
+        r.click("Install");
+        let t = Instant::now();
+        while !r.has("Start menu") || r.has("Not installed") {
+            assert!(t.elapsed().as_secs() < 20);
+            std::thread::sleep(Duration::from_millis(20));
+            r.frame(vec![]);
+        }
+        assert!(r.has("Uninstall") && place.exe().is_file());
+        place.remove(None).unwrap();
+        r.frame(vec![]);
+        assert!(r.has("Not installed"));
+        r.close();
+        while place.exe().exists() && t.elapsed().as_secs() < 30 {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

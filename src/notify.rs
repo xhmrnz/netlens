@@ -13,6 +13,9 @@ use windows_sys::Win32::UI::Shell::{
 use windows_sys::Win32::UI::WindowsAndMessaging as wm;
 
 pub const TITLE: &str = "NetLens";
+/// Kelas jendela utama (winit) dan jendela baki, supaya jendela lain yang berjudul sama tidak ikut terpilih.
+pub const MAIN_CLASS: &str = "Window Class";
+pub const TRAY_CLASS: &str = "NetLensTray";
 const MSG_ALERT: u32 = wm::WM_APP + 1;
 const MSG_TRAY: u32 = wm::WM_APP + 2;
 const MSG_QUIT: u32 = wm::WM_APP + 3;
@@ -37,7 +40,7 @@ fn put(dst: &mut [u16], s: &str) {
 pub fn focus_main() -> bool {
     // SAFETY: hanya mencari dan memunculkan jendela milik aplikasi ini.
     unsafe {
-        let h = wm::FindWindowW(std::ptr::null(), wide(TITLE).as_ptr());
+        let h = wm::FindWindowW(wide(MAIN_CLASS).as_ptr(), wide(TITLE).as_ptr());
         if h.is_null() {
             return false;
         }
@@ -73,7 +76,7 @@ impl Tray {
             // SAFETY: jendela pesan tersembunyi dan ikon baki; semuanya dibuat dan dipakai di thread ini.
             unsafe {
                 let inst = GetModuleHandleW(std::ptr::null());
-                let class = wide("NetLensTray");
+                let class = wide(TRAY_CLASS);
                 let mut wc: wm::WNDCLASSW = std::mem::zeroed();
                 wc.lpfnWndProc = Some(proc_);
                 (wc.hInstance, wc.lpszClassName) = (inst, class.as_ptr());

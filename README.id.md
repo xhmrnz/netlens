@@ -4,7 +4,7 @@
 
 # NetLens
 
-**Lihat di mana koneksi Anda bermasalah, dan sejak kapan, dalam bahasa biasa.**
+**Jaringan Anda, sejernih lensa.**
 
 Pemantau jaringan yang ringan untuk Windows, ditulis dengan Rust.
 
@@ -33,7 +33,7 @@ dan apa yang bisa dilakukan.**
 - **Terekam.** Riwayat tersimpan sampai 30 hari. Geser, perbesar, atau klik gangguan untuk melompat ke waktunya.
 - **Kecepatan.** Tes laju unduh dan unggah, sekaligus lihat seberapa besar latensi naik saat jaringan sibuk.
 - **Bukti.** Ekspor laporan HTML yang bisa dibaca ISP Anda, atau CSV untuk Excel.
-- **Enteng.** Satu file 8 MB dengan memori sekitar 40 MB. Tanpa instalasi, hak admin, atau driver paket.
+- **Enteng.** Satu file 8 MB dengan memori sekitar 40 MB. Bisa langsung dipakai tanpa instalasi, hak admin, atau driver paket.
 - **Dwibahasa.** Inggris dan Indonesia. Anda memilih saat pertama dibuka dan bisa menggantinya kapan saja.
 - **Privat.** Tanpa akun, telemetri, atau cloud. Riwayat tetap di komputer Anda.
 
@@ -44,7 +44,7 @@ dan apa yang bisa dilakukan.**
 ## Mencoba
 
 1. **[Unduh NetLens.exe](https://github.com/xhmrnz/netlens/releases/latest/download/NetLens.exe)** (8 MB, Windows 10 atau 11 versi 64-bit).
-2. Klik dua kali. Tidak ada yang perlu dipasang.
+2. Klik dua kali. NetLens langsung jalan tanpa perlu dipasang.
 3. Ketik alamat seperti `example.com`, `192.168.1.10`, atau `server:443` untuk TCP.
 
 > **Windows mungkin menampilkan "Windows protected your PC".** NetLens belum ditandatangani dengan sertifikat
@@ -71,6 +71,16 @@ Untuk melihat-lihat tanpa mengirim apa pun ke jaringan Anda, buka dengan data co
 | Target memblokir ping | Klik tombol "Ping" di kanan atas, ganti ke TCP |
 
 Pemantauan tetap berjalan saat jendela diperkecil, dan berhenti saat jendela ditutup. Laporan disimpan di `Documents\NetLens`.
+
+### Memasang (opsional)
+
+Klik ikon roda gigi, lalu **Pasang** di bagian **Program**. NetLens akan muncul di menu Start dan daftar aplikasi Windows,
+hanya untuk akun Anda dan tanpa hak admin. Setelah itu file unduhannya boleh dihapus.
+
+- **Memperbarui:** unduh versi baru, tutup NetLens, buka file barunya, lalu klik **Perbarui** di tempat yang sama.
+- **Menghapus:** lewat **Settings > Apps > Installed apps** di Windows, atau **Hapus** di NetLens. Riwayat tetap ada,
+  kecuali Anda memilih untuk ikut menghapusnya.
+- **Lewat skrip:** `NetLens.exe --install` dan `NetLens.exe --uninstall --quiet`. Kode keluar 0 berarti berhasil.
 
 ### Tes kecepatan
 

@@ -4,7 +4,7 @@
 
 # NetLens
 
-**See where your connection breaks, and since when, in plain words.**
+**Your network, in sharp focus.**
 
 A lightweight native network monitor for Windows, written in Rust.
 
@@ -33,7 +33,7 @@ and what can you do about it.**
 - **Rewind.** Go back up to 30 days. Drag, zoom, or click any outage to jump straight to that moment.
 - **Throughput.** Test your download and upload speed, and see how much latency suffers when the line is busy.
 - **Proof.** Export an HTML report your ISP can read, or CSV for a spreadsheet.
-- **Featherlight.** One 8 MB file using about 40 MB of memory. No installer, admin rights, or packet driver.
+- **Featherlight.** One 8 MB file using about 40 MB of memory. Runs without installing, admin rights, or a packet driver.
 - **Bilingual.** Speaks English and Indonesian. You choose on first launch and can switch at any time.
 - **Private.** No account, no telemetry, no cloud. Your history stays on your PC.
 
@@ -44,7 +44,7 @@ and what can you do about it.**
 ## Try it
 
 1. **[Download NetLens.exe](https://github.com/xhmrnz/netlens/releases/latest/download/NetLens.exe)** (8 MB, 64-bit Windows 10 or 11).
-2. Double-click it. There is nothing to install.
+2. Double-click it. It runs right away, no installing needed.
 3. Type an address such as `example.com`, `192.168.1.10`, or `server:443` for TCP.
 
 > **Windows may show "Windows protected your PC".** NetLens is not signed with a paid certificate yet. Click
@@ -62,6 +62,16 @@ To look around without sending anything to your network, open it with sample dat
 ```
 
 Click **Diagnose** at the top to see the verdict. It stays hidden until you ask for it.
+
+### Install it (optional)
+
+Click the gear, then **Install** under **Program**. NetLens is added to the Start menu and to Windows' list of installed
+apps, for your account only and without admin rights. You can delete the downloaded file afterwards.
+
+- **Update:** download the new version, close NetLens, open the new file, then click **Update** in the same place.
+- **Remove:** use Windows **Settings > Apps > Installed apps**, or **Uninstall** in NetLens. Your history stays unless you
+  choose to delete it too.
+- **From a script:** `NetLens.exe --install` and `NetLens.exe --uninstall --quiet`. The exit code is 0 on success.
 
 ### Speed test
 

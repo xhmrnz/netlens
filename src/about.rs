@@ -70,7 +70,7 @@ fn parts(v: &str) -> Option<[u32; 3]> {
     p.try_into().ok()
 }
 
-fn newer(a: &str, b: &str) -> bool {
+pub fn newer(a: &str, b: &str) -> bool {
     parts(a) > parts(b)
 }
 

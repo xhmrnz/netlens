@@ -1036,7 +1036,7 @@ dependencies = [
 
 [[package]]
 name = "netlens"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "parking_lot 0.13.0",

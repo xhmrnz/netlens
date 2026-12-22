@@ -4,6 +4,7 @@
 use super::theme::{Pal, bold, fade, font, ico, icons, mix, tech};
 use super::{App, chart, logo, theme};
 use crate::about::{self, Update};
+use crate::install::{Place, State};
 use crate::lang::{Lang, num};
 use crate::speed::{self, Outcome, Phase, Test};
 use crate::view::selected_or_first;
@@ -93,7 +94,7 @@ fn tabs(ui: &Ui, p: &Pal, bar: Rect, tab: &mut Tab) {
     }
 }
 
-fn rule(ui: &mut Ui, p: &Pal) {
+pub(super) fn rule(ui: &mut Ui, p: &Pal) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, p.border));
 }
@@ -105,7 +106,7 @@ fn group(ui: &mut Ui, p: &Pal, title: &str, body: impl FnOnce(&mut Ui)) {
 }
 
 /// Baris pengaturan: keterangan di kiri, kontrol rata kanan.
-fn row<R>(ui: &mut Ui, p: &Pal, label: &str, hint: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+pub(super) fn row<R>(ui: &mut Ui, p: &Pal, label: &str, hint: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     let w = ui.available_width();
     let text_w = w - 170.0;
     let note = (!hint.is_empty()).then(|| ui.painter().layout(hint.into(), font(12.0), p.ink3, text_w));
@@ -148,7 +149,7 @@ fn segmented<T: Copy + PartialEq>(ui: &mut Ui, p: &Pal, id: &str, value: &mut T,
     }
 }
 
-fn toggle(ui: &mut Ui, p: &Pal, on: &mut bool) {
+pub(super) fn toggle(ui: &mut Ui, p: &Pal, on: &mut bool) {
     let (r, b) = ui.allocate_exact_size(vec2(44.0, 22.0), Sense::click());
     if b.clicked() {
         *on = !*on;
@@ -168,7 +169,7 @@ fn focus_ring(q: &Painter, p: &Pal, r: Rect, b: &Response) {
     }
 }
 
-fn mb(bytes: u64) -> String {
+pub(super) fn mb(bytes: u64) -> String {
     format!("{} MB", num(format!("{:.1}", bytes as f32 / 1e6)))
 }
 
@@ -467,6 +468,10 @@ impl App {
                 }
             });
         });
+        if let Some(place) = self.place.clone() {
+            rule(ui, p);
+            group(ui, p, t!("Program", "Program"), |ui| self.program_row(ui, p, &place));
+        }
         if serde_json::to_string(&s).unwrap_or_default() != before {
             theme::apply(ui.ctx(), s.dark);
             if owner != s.lookup_owner {
@@ -481,6 +486,44 @@ impl App {
         }
     }
 
+    /// Pasang, perbarui, atau hapus NetLens di komputer ini.
+    fn program_row(&mut self, ui: &mut Ui, p: &Pal, place: &Place) {
+        let (label, hint, action) = match place.state() {
+            State::Absent => (t!("Not installed", "Belum terpasang"),
+                t!("Adds it to the Start menu and Windows' app list", "Agar muncul di menu Start dan daftar aplikasi").to_string(),
+                t!("Install", "Pasang")),
+            State::Old(v) => (t!("Installed", "Terpasang"), tf!("Version {v}. You opened {}.", "Versi {v}. Yang Anda buka {}.", about::VERSION), t!("Update", "Perbarui")),
+            State::Installed(v) => (t!("Installed", "Terpasang"), tf!("Version {v}", "Versi {v}"), t!("Uninstall", "Hapus")),
+        };
+        let installed = matches!(place.state(), State::Installed(_));
+        let busy = self.setup.is_some();
+        let clicked = row(ui, p, label, &hint, |ui| {
+            let b = if installed {
+                Button::new(RichText::new(action).size(13.0))
+            } else {
+                Button::new(RichText::new(action).size(13.0).color(Color32::WHITE)).fill(p.blue)
+            };
+            ui.add_enabled(!busy, b.corner_radius(3).min_size(vec2(86.0, 28.0))).clicked()
+        });
+        if !clicked {
+            return;
+        }
+        if installed {
+            if let Err(e) = std::process::Command::new(place.exe()).arg("--uninstall").spawn() {
+                self.toast = Some((e.to_string(), None, std::time::Instant::now()));
+            }
+            return;
+        }
+        let (tx, rx) = channel();
+        let (place, ctx) = (place.clone(), ui.ctx().clone());
+        // Di thread sendiri: antivirus bisa menahan file program yang baru ditulis.
+        std::thread::spawn(move || {
+            let _ = tx.send(std::env::current_exe().map_err(|e| e.to_string()).and_then(|me| place.install(&me)));
+            ctx.request_repaint();
+        });
+        self.setup = Some(rx);
+    }
+
     fn about_page(&mut self, ui: &mut Ui, p: &Pal) {
         if let Some(u) = self.update_rx.as_ref().and_then(|r| r.try_recv().ok()) {
             (self.update, self.update_rx) = (u, None);
@@ -489,7 +532,7 @@ impl App {
         let history = std::fs::metadata(&self.core().db).map_or(0, |m| m.len());
         let (r, _) = ui.allocate_exact_size(vec2(W, 92.0), Sense::hover());
         let q = ui.painter();
-        logo(q, Rect::from_min_size(pos2(r.left() + PAD, r.top() + 20.0), vec2(52.0, 52.0)), p);
+        logo(q, Rect::from_min_size(pos2(r.left() + PAD, r.top() + 20.0), vec2(52.0, 52.0)));
         let x = r.left() + PAD + 68.0;
         q.text(pos2(x, r.top() + 35.0), Align2::LEFT_CENTER, "NetLens", tech(26.0), p.ink);
         q.text(pos2(x, r.top() + 61.0), Align2::LEFT_CENTER, tf!("Made by {}", "Dibuat oleh {}", about::AUTHOR), font(13.0), p.ink2);

@@ -5,6 +5,7 @@ mod demo;
 mod diagnose;
 mod engine;
 mod http;
+mod install;
 mod lang;
 mod link;
 mod model;
@@ -213,7 +214,7 @@ fn already_running() -> bool {
     use windows_sys::Win32::System::Threading::CreateMutexW;
     // SAFETY: mutex bernama sengaja dibiarkan terbuka sampai proses selesai.
     unsafe {
-        CreateMutexW(std::ptr::null(), 0, notify::wide("Local\\NetLensSingleInstance").as_ptr());
+        CreateMutexW(std::ptr::null(), 0, notify::wide(install::MUTEX).as_ptr());
         GetLastError() == ERROR_ALREADY_EXISTS
     }
 }
@@ -223,6 +224,30 @@ fn icon() -> egui::IconData {
     let mut rgba = vec![0; r.output_buffer_size().expect("ikon")];
     let i = r.next_frame(&mut rgba).expect("ikon");
     egui::IconData { rgba, width: i.width, height: i.height }
+}
+
+/// `NetLens.exe --uninstall [--quiet]`, dijalankan oleh Windows dari daftar aplikasi.
+fn uninstall(quiet: bool, lang: Option<String>, shot: Option<ui::Shot>) {
+    let Some(place) = install::Place::user() else { return };
+    let data = data_dir(&[]);
+    // Tanpa SQLITE_OPEN_CREATE: riwayat tidak boleh dibuat bila belum ada.
+    let s = rusqlite::Connection::open_with_flags(data.join("netlens.db"), rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map(|c| store::load_settings(&c)).unwrap_or_default();
+    lang::set(lang.and_then(|l| lang::Lang::parse(&l)).or(s.lang).unwrap_or_default());
+    if quiet {
+        std::process::exit(place.remove(None).is_err() as i32);
+    }
+    let title = t!("Remove NetLens", "Hapus NetLens");
+    let mut vp = egui::ViewportBuilder::default().with_title(title).with_icon(icon())
+        .with_inner_size(ui::remove::SIZE).with_resizable(false).with_maximize_button(false).with_minimize_button(false);
+    if shot.is_some() {
+        vp = vp.with_position([-6000.0, -6000.0]).with_active(false).with_taskbar(false);
+    }
+    let opts = eframe::NativeOptions { centered: shot.is_none(), viewport: vp, multisampling: 0, ..Default::default() };
+    let r = eframe::run_native(title, opts, Box::new(move |cc| Ok(Box::new(ui::remove::Remove::new(&cc.egui_ctx, place, data, s.dark, shot)))));
+    if let Err(e) = r {
+        error_box(&tf!("Cannot open the window: {e}", "Tampilan tidak bisa dibuka: {e}"));
+    }
 }
 
 fn main() {
@@ -240,9 +265,19 @@ fn main() {
     // Folder data khusus dipakai pengujian dan boleh berjalan berdampingan.
     let hidden = args.iter().any(|a| a == "--hidden") || shot.is_some();
     let demo = args.iter().any(|a| a == "--demo");
-    if !demo && arg("--data", 1).is_none() && already_running() {
+    let uninstalling = args.iter().any(|a| a == "--uninstall");
+    let installing = args.iter().any(|a| a == "--install");
+    if !uninstalling && !installing && !demo && arg("--data", 1).is_none() && already_running() {
         notify::focus_main();
         return;
+    }
+    if installing {
+        // Untuk skrip: hasilnya hanya kode keluar.
+        let done = install::Place::user().zip(std::env::current_exe().ok()).is_some_and(|(p, me)| p.install(&me).is_ok());
+        std::process::exit(!done as i32);
+    }
+    if uninstalling {
+        return uninstall(args.iter().any(|a| a == "--quiet"), arg("--lang", 1), shot);
     }
     let tray = notify::Tray::start();
     let quiet = Arc::new(RwLock::new(None::<Arc<Shared>>));
