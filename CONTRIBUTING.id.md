@@ -8,8 +8,8 @@ Terima kasih sudah mau membantu. Anda tidak harus mahir Rust: laporan bug, terje
 
 - **Laporkan bug.** Buka issue berisi apa yang Anda lakukan, yang diharapkan, dan yang terjadi, serta versi Windows Anda.
 - **Uji yang belum sempat kami uji.** Pembacaan sinyal Wi-Fi dan IPv6 di jaringan nyata masih perlu penguji.
-- **Terjemahkan tampilannya.** Saat ini baru bahasa Indonesia. Teksnya masih ditulis langsung di kode, jadi langkah
-  pertamanya adalah mengumpulkannya di satu tempat. Buka issue dulu supaya pekerjaannya tidak ganda.
+- **Sempurnakan atau tambah bahasa.** Teks Inggris dan Indonesia ditulis berdampingan di kode, seperti `t!("Save", "Simpan")`.
+  Memperbaiki kalimat adalah langkah awal yang mudah. Untuk bahasa baru, buka issue dulu karena makronya perlu diperluas.
 - **Sempurnakan diagnosisnya.** Bila kesimpulan NetLens keliru, ceritakan jalurnya dan paket hilang di tiap hop.
 
 > **Jaga privasi Anda.** Laporan, gambar layar, dan `netlens.db` memuat alamat, nama perangkat, dan ISP Anda.
@@ -25,8 +25,9 @@ Ikuti bagian [Membangun](README.id.md#membangun) sekali saja. Bila `cargo` tidak
 | `cargo run` | Membuka aplikasi sungguhan |
 | `cargo test` | Menjalankan semua tes |
 | `cargo clippy --all-targets` | Memeriksa kesalahan umum |
-| `cargo run -- --demo --potret gambar.png 6 0` | Menyimpan gambar setelah 6 detik tanpa menampilkan jendela |
-| `cargo run -- --cek example.com 20 --data data-uji` | Mengukur 20 detik di terminal |
+| `cargo run -- --demo --shot gambar.png 6 0` | Menyimpan gambar setelah 6 detik tanpa menampilkan jendela |
+| `cargo run -- --demo --lang id` | Memaksa bahasa: `en`, `id`, atau `ask` untuk pertanyaan saat pertama dibuka |
+| `cargo run -- --check example.com 20 --data data-uji` | Mengukur 20 detik di terminal |
 
 Pakai `build.ps1` untuk exe yang akan dibagikan. `cargo build --release` biasa menyimpan nama pengguna Windows Anda di dalamnya.
 
@@ -41,6 +42,7 @@ Pakai `build.ps1` untuk exe yang akan dibagikan. `cargo build --release` biasa m
 | `src/names.rs`, `src/link.rs` | Nama perangkat, pemilik jaringan, koneksi komputer ini |
 | `src/store.rs`, `src/report.rs` | Riwayat SQLite, ekspor HTML dan CSV |
 | `src/ui/` | Tampilan dan grafik |
+| `src/lang.rs` | Bahasa dan deteksi lokasi |
 | `src/demo.rs` | Data contoh |
 
 Baru mengenal kodenya? Mulai dari `src/diagnose.rs`. Isinya logika biasa tanpa panggilan Windows, dan tesnya mudah dibaca sebagai contoh.
@@ -57,7 +59,7 @@ Aturan kecil:
 
 - Setiap blok `unsafe` wajib punya komentar `// SAFETY:`.
 - Pakai alamat khusus dokumentasi di tes dan contoh: `192.0.2.x`, `198.51.100.x`, `203.0.113.x`, `example.com`.
-- Teks tampilan harus singkat dan tanpa istilah rumit.
+- Tulis setiap teks tampilan dalam dua bahasa dengan `t!` atau `tf!`. Harus singkat dan tanpa istilah rumit.
 - Komentar kode saat ini berbahasa Indonesia. Bahasa Inggris juga boleh.
 - Bila mengubah `README.md`, perbarui juga `README.id.md`, atau tulis di pull request bahwa terjemahannya perlu disusulkan.
 

@@ -1,7 +1,9 @@
 //! Struktur data bersama antara mesin probe dan tampilan.
 
+use crate::lang::Lang;
 use crate::names::Names;
 use crate::stats::{RawHist, Series};
+use crate::tf;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -22,13 +24,42 @@ pub enum EventKind {
     Route,
 }
 
+/// Isi kejadian disimpan sebagai data, bukan kalimat, supaya riwayat lama ikut berganti bahasa.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Detail {
+    LinkLost,
+    LanSilent,
+    RouterSilent,
+    AliveUntil { hop: usize, addr: String },
+    Latency { from_ms: f32, to_ms: f32 },
+    Route { hop: u8, from: String, to: String },
+    /// Kalimat dari versi lama.
+    Text(String),
+}
+
+impl std::fmt::Display for Detail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use crate::diagnose::fmt_ms;
+        f.write_str(&match self {
+            Detail::LinkLost => tf!("This PC lost its network connection", "Komputer ini kehilangan sambungan jaringan"),
+            Detail::LanSilent => tf!("Target on the same network, not answering", "Target satu jaringan, tidak menjawab"),
+            Detail::RouterSilent => tf!("Not even the nearest router answers: the problem is in the local network",
+                "Router terdekat pun tidak menjawab: masalah di jaringan lokal"),
+            Detail::AliveUntil { hop, addr } => tf!("The path works up to hop {hop} ({addr}), then breaks", "Jalur hidup sampai hop {hop} ({addr}), putus setelahnya"),
+            Detail::Latency { from_ms, to_ms } => tf!("Latency rose from {} to {}", "Latensi naik dari {} menjadi {}", fmt_ms(*from_ms), fmt_ms(*to_ms)),
+            Detail::Route { hop, from, to } => tf!("Hop {hop} moved from {from} to {to}", "Hop {hop} berpindah dari {from} ke {to}"),
+            Detail::Text(s) => s.clone(),
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Event {
     pub t: i64,
     /// `None` selama masih berlangsung.
     pub end: Option<i64>,
     pub kind: EventKind,
-    pub detail: String,
+    pub detail: Detail,
 }
 
 #[derive(Default)]
@@ -52,7 +83,7 @@ pub struct Target {
     pub gen_: u32,
 
     pub addr: Option<IpAddr>,
-    pub resolve_error: Option<String>,
+    pub resolve_error: Option<crate::names::NoAddress>,
     /// Indeks = TTL - 1. Hop target sendiri tidak disimpan di sini.
     pub hops: Vec<Hop>,
     pub path_len: Option<u8>,
@@ -126,6 +157,8 @@ impl Target {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// `None` = belum pernah dipilih, jadi ditanyakan saat dibuka.
+    pub lang: Option<Lang>,
     pub dark: bool,
     pub notify: bool,
     /// Cari pemilik jaringan (ASN) lewat DNS publik Team Cymru.
@@ -137,7 +170,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { dark: true, notify: true, lookup_owner: true, keep_days: 90, range_ms: 15 * 60_000, selected: 0 }
+        Settings { lang: None, dark: true, notify: true, lookup_owner: true, keep_days: 90, range_ms: 15 * 60_000, selected: 0 }
     }
 }
 

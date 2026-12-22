@@ -1,6 +1,7 @@
 //! Nama host (PTR), pemilik jaringan (ASN), dan resolusi alamat target.
 //! Semua berjalan di beberapa thread kecil supaya DNS yang lambat tidak mengganggu pengukuran.
 
+use crate::tf;
 use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::net::{IpAddr, ToSocketAddrs};
@@ -25,7 +26,23 @@ pub enum Job {
 pub struct Resolved {
     pub target: i64,
     pub gen_: u32,
-    pub result: Result<IpAddr, String>,
+    pub result: Result<IpAddr, NoAddress>,
+}
+
+/// Alasan alamat tidak ditemukan; kalimatnya dibuat saat ditampilkan supaya mengikuti bahasa.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NoAddress {
+    UnknownName(String),
+    NoIp(String),
+}
+
+impl std::fmt::Display for NoAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&match self {
+            NoAddress::UnknownName(h) => tf!("DNS does not know the name \"{h}\"", "Nama \"{h}\" tidak ditemukan di DNS"),
+            NoAddress::NoIp(h) => tf!("\"{h}\" has no IP address", "\"{h}\" tidak punya alamat IP"),
+        })
+    }
 }
 
 pub struct Names {
@@ -102,16 +119,16 @@ fn worker(rx: &Mutex<Receiver<Job>>, map: &RwLock<HashMap<IpAddr, HostInfo>>, cb
     }
 }
 
-fn resolve(host: &str) -> Result<IpAddr, String> {
+fn resolve(host: &str) -> Result<IpAddr, NoAddress> {
     if let Ok(ip) = host.parse() {
         return Ok(ip);
     }
     let all: Vec<IpAddr> = (host, 0)
         .to_socket_addrs()
-        .map_err(|_| format!("Nama \"{host}\" tidak ditemukan di DNS"))?
+        .map_err(|_| NoAddress::UnknownName(host.into()))?
         .map(|a| a.ip())
         .collect();
-    all.iter().find(|a| a.is_ipv4()).or(all.first()).copied().ok_or_else(|| format!("\"{host}\" tidak punya alamat IP"))
+    all.iter().find(|a| a.is_ipv4()).or(all.first()).copied().ok_or_else(|| NoAddress::NoIp(host.into()))
 }
 
 /// Alamat yang boleh dicari pemiliknya: hanya alamat internet publik.

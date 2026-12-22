@@ -1,6 +1,7 @@
 //! Ikon baki sistem dan notifikasi Windows, berjalan di thread kecil sendiri.
 
 use crate::engine::Alert;
+use crate::{t, tf};
 use crate::ui::chart::duration;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -15,6 +16,7 @@ pub const TITLE: &str = "NetLens";
 const MSG_ALERT: u32 = wm::WM_APP + 1;
 const MSG_TRAY: u32 = wm::WM_APP + 2;
 const MSG_QUIT: u32 = wm::WM_APP + 3;
+const MSG_TIP: u32 = wm::WM_APP + 4;
 const NIN_BALLOONUSERCLICK: u32 = wm::WM_USER + 5;
 
 #[derive(Clone, Copy)]
@@ -58,6 +60,10 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
     unsafe { wm::DefWindowProcW(h, m, w, l) }
 }
 
+fn tip() -> &'static str {
+    t!("NetLens is monitoring the network", "NetLens sedang memantau jaringan")
+}
+
 impl Tray {
     // Angka 1 adalah nomor resource ikon (MAKEINTRESOURCE), bukan alamat memori.
     #[allow(clippy::manual_dangling_ptr)]
@@ -81,7 +87,7 @@ impl Tray {
                 d.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
                 d.uCallbackMessage = MSG_TRAY;
                 d.hIcon = wm::LoadIconW(inst, 1 as *const u16);
-                put(&mut d.szTip, "NetLens sedang memantau jaringan");
+                put(&mut d.szTip, tip());
                 Shell_NotifyIconW(NIM_ADD, &d);
                 let mut m: wm::MSG = std::mem::zeroed();
                 wm::PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, wm::PM_NOREMOVE);
@@ -91,14 +97,19 @@ impl Tray {
                         MSG_ALERT => {
                             let a = Box::from_raw(m.lParam as *mut Alert);
                             let (t, s, f) = match &*a {
-                                Alert::Down { name, detail } => (format!("{name} terputus"), detail.clone(), NIIF_WARNING),
-                                Alert::Up { name, secs } => (format!("{name} tersambung lagi"),
-                                    format!("Terputus selama {}.", duration(secs * 1000)), NIIF_INFO),
+                                Alert::Down { name, detail } => (tf!("{name} is down", "{name} terputus"), detail.to_string(), NIIF_WARNING),
+                                Alert::Up { name, secs } => (tf!("{name} is back", "{name} tersambung lagi"),
+                                    tf!("It was down for {}.", "Terputus selama {}.", duration(secs * 1000)), NIIF_INFO),
                             };
                             d.uFlags = NIF_INFO;
                             d.dwInfoFlags = f;
                             put(&mut d.szInfoTitle, &t);
                             put(&mut d.szInfo, &s);
+                            Shell_NotifyIconW(NIM_MODIFY, &d);
+                        }
+                        MSG_TIP => {
+                            d.uFlags = NIF_TIP;
+                            put(&mut d.szTip, tip());
                             Shell_NotifyIconW(NIM_MODIFY, &d);
                         }
                         MSG_QUIT => break,
@@ -126,6 +137,12 @@ impl Tray {
                 drop(Box::from_raw(p));
             }
         }
+    }
+
+    /// Bahasa berubah: perbarui keterangan ikon.
+    pub fn relabel(self) {
+        // SAFETY: pesan tanpa pointer.
+        unsafe { wm::PostThreadMessageW(self.0, MSG_TIP, 0, 0) };
     }
 
     pub fn quit(self) {

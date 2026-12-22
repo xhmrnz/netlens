@@ -5,6 +5,7 @@ use crate::link::Link;
 use crate::model::{Settings, Shared, Target};
 use crate::stats::{Col, MINUTE, Series, Stats};
 use crate::ui::chart::{clock, date};
+use crate::{t, tf};
 
 pub struct Snapshot {
     pub hops: Vec<HopIn>,
@@ -107,12 +108,12 @@ fn when(t: &Target, from: i64, to: i64, live: bool) -> Option<String> {
         let (ta, tb) = (from + a as i64 * step, from + (b as i64 + 1) * step);
         let secs = to - from < 30 * MINUTE;
         let day = if to - from > 20 * 60 * MINUTE { format!(" ({})", date(ta)) } else { String::new() };
-        out = format!(" Terjadi terutama antara {} dan {}{day}.", clock(ta, secs), clock(tb, secs));
+        out = tf!(" Mostly between {} and {}{day}.", " Terjadi terutama antara {} dan {}{day}.", clock(ta, secs), clock(tb, secs));
     }
     if live && !t.paused {
         let s = t.dest.stats(to - 2 * MINUTE, to);
         if s.n >= 30 && s.lost == 0 {
-            out.push_str(" Dua menit terakhir sudah normal.");
+            out.push_str(t!(" The last two minutes were normal.", " Dua menit terakhir sudah normal."));
         }
     }
     (!out.is_empty()).then_some(out)

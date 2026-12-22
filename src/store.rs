@@ -1,7 +1,7 @@
 //! Riwayat permanen di SQLite. Semua penulisan lewat satu thread dan digabung per transaksi,
 //! jadi disk hanya disentuh beberapa kali per menit.
 
-use crate::model::{Event, EventKind, Hop, Mode, Settings, Shared, Target};
+use crate::model::{Detail, Event, EventKind, Hop, Mode, Settings, Shared, Target};
 use crate::stats::{Bucket, MINUTE, RawHist, Sample, now_ms};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashMap;
@@ -96,7 +96,7 @@ pub fn load_targets(c: &Connection) -> rusqlite::Result<Vec<Target>> {
                     kind: serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or(EventKind::Route),
                     // Kejadian yang belum selesai saat aplikasi ditutup tidak bisa diketahui akhirnya.
                     end: Some(r.get::<_, Option<i64>>(2)?.unwrap_or(t)),
-                    detail: r.get(3)?,
+                    detail: r.get::<_, String>(3).map(|s| serde_json::from_str(&s).unwrap_or(Detail::Text(s)))?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -243,7 +243,7 @@ fn write(c: &mut Connection, batch: &[Msg]) -> rusqlite::Result<()> {
             }
             Msg::Event { target, e } if exists(&tx, &mut known, *target)? => {
                 tx.prepare_cached("INSERT OR REPLACE INTO events VALUES(?1,?2,?3,?4,?5)")?
-                    .execute(params![target, e.t, js(&e.kind), e.end, e.detail])?;
+                    .execute(params![target, e.t, js(&e.kind), e.end, serde_json::to_string(&e.detail).unwrap_or_default()])?;
             }
             Msg::Settings(s) => {
                 tx.execute("INSERT OR REPLACE INTO settings VALUES(1,?1)", [serde_json::to_string(s).unwrap_or_default()])?;
@@ -280,7 +280,7 @@ mod tests {
             Msg::Minute { target: 7, ttl: 0, b: Bucket { n: 1, lost: 0, ..b } },
             Msg::Minute { target: 7, ttl: 2, b },
             Msg::Raw { target: 7, minute: m, samples: samples.clone() },
-            Msg::Event { target: 7, e: Event { t, end: None, kind: EventKind::Outage, detail: "x".into() } },
+            Msg::Event { target: 7, e: Event { t, end: None, kind: EventKind::Outage, detail: Detail::Route { hop: 3, from: "a".into(), to: "b".into() } } },
             Msg::Minute { target: 99, ttl: 0, b },
         ])
         .unwrap();

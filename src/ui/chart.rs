@@ -1,5 +1,7 @@
 //! Grafik yang digambar langsung: garis waktu, trafik, pita panas, dan sparkline.
 
+use crate::lang::{Lang, get, num};
+use crate::{t, tf};
 use super::theme::{Pal, fade, font, icons, ico};
 use crate::diagnose::{fmt_ms, fmt_pct};
 use crate::link::LinkSample;
@@ -24,15 +26,17 @@ pub fn local(ms: i64) -> SYSTEMTIME {
     }
 }
 
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const BULAN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
 pub fn clock(ms: i64, secs: bool) -> String {
     let t = local(ms);
-    if secs { format!("{:02}.{:02}.{:02}", t.wHour, t.wMinute, t.wSecond) } else { format!("{:02}.{:02}", t.wHour, t.wMinute) }
+    let c = t!(":", ".");
+    if secs { format!("{:02}{c}{:02}{c}{:02}", t.wHour, t.wMinute, t.wSecond) } else { format!("{:02}{c}{:02}", t.wHour, t.wMinute) }
 }
 pub fn date(ms: i64) -> String {
     let t = local(ms);
-    format!("{} {}", t.wDay, BULAN[(t.wMonth as usize).clamp(1, 12) - 1])
+    format!("{} {}", t.wDay, if get() == Lang::En { MONTHS } else { BULAN }[(t.wMonth as usize).clamp(1, 12) - 1])
 }
 pub fn date_clock(ms: i64) -> String {
     format!("{} {}", date(ms), clock(ms, true))
@@ -41,10 +45,10 @@ pub fn date_clock(ms: i64) -> String {
 pub fn duration(ms: i64) -> String {
     let s = ms / 1000;
     match s {
-        ..60 => format!("{s} detik"),
-        60..3600 => format!("{} mnt {} dtk", s / 60, s % 60),
-        3600..86400 => format!("{} jam {} mnt", s / 3600, s % 3600 / 60),
-        _ => format!("{} hari {} jam", s / 86400, s % 86400 / 3600),
+        ..60 => tf!("{s} sec", "{s} detik"),
+        60..3600 => tf!("{} min {} sec", "{} mnt {} dtk", s / 60, s % 60),
+        3600..86400 => tf!("{} h {} min", "{} jam {} mnt", s / 3600, s % 3600 / 60),
+        _ => tf!("{} d {} h", "{} hari {} jam", s / 86400, s % 86400 / 3600),
     }
 }
 
@@ -117,7 +121,7 @@ impl Timeline<'_> {
         }
         self.time_axis(p, r, full.bottom(), pal);
         p.rect_filled(lane, 2.0, pal.grid);
-        p.text(pos2(lane.left() - 8.0, lane.center().y), Align2::RIGHT_CENTER, "Hilang", font(11.0), pal.ink3);
+        p.text(pos2(lane.left() - 8.0, lane.center().y), Align2::RIGHT_CENTER, t!("Lost", "Hilang"), font(11.0), pal.ink3);
 
         let clip = p.with_clip_rect(r.expand2(vec2(0.0, 1.0)));
         let w = r.width() / self.cols.len() as f32;
@@ -226,7 +230,7 @@ impl Timeline<'_> {
             *c = (c.0.max(s.rx_bps), c.1.max(s.tx_bps), true);
         }
         if v.iter().all(|c| !c.2) {
-            p.text(r.center(), Align2::CENTER_CENTER, "Tidak ada rekaman pada rentang ini", font(12.0), pal.ink3);
+            p.text(r.center(), Align2::CENTER_CENTER, t!("Nothing recorded in this range", "Tidak ada rekaman pada rentang ini"), font(12.0), pal.ink3);
             return;
         }
         let top = nice(v.iter().map(|c| c.0.max(c.1)).fold(1e5, f32::max) / 1e6) * 1e6;
@@ -255,7 +259,7 @@ impl Timeline<'_> {
 
 fn axis_ms(v: f32) -> String {
     let s = if v < 10.0 && v.fract() > 0.01 { format!("{v:.1}") } else { format!("{v:.0}") };
-    format!("{} ms", s.replace('.', ","))
+    format!("{} ms", num(s))
 }
 
 pub fn rate(bps: f32) -> String {
@@ -265,7 +269,7 @@ pub fn rate(bps: f32) -> String {
         x if x >= 1e6 => format!("{:.1} Mbps", x / 1e6),
         x => format!("{:.0} kbps", x / 1e3),
     };
-    s.replace('.', ",")
+    num(s)
 }
 
 /// Pita panas per hop. `calm`: loss di hop ini tidak berpengaruh, jadi tidak digambar merah.
@@ -307,18 +311,18 @@ pub fn spark(p: &Painter, r: Rect, cols: &[Col], pal: &Pal) {
 
 /// Isi tooltip untuk satu kolom.
 pub fn describe(c: &Col, t: i64, step: i64) -> Vec<String> {
-    let mut v = vec![if step >= MINUTE { format!("{} {} ({} per kolom)", date(t), clock(t, false), duration(step)) } else { date_clock(t) }];
+    let mut v = vec![if step >= MINUTE { tf!("{} {} ({} per column)", "{} {} ({} per kolom)", date(t), clock(t, false), duration(step)) } else { date_clock(t) }];
     if c.n == 0 {
-        v.push("Tidak ada data".into());
+        v.push(t!("No data", "Tidak ada data").into());
         return v;
     }
     if c.has_reply() {
-        v.push(if c.n == 1 { format!("Latensi {}", fmt_ms(c.p50)) } else {
-            format!("Median {}  (terendah {}, tertinggi {})", fmt_ms(c.p50), fmt_ms(c.min), fmt_ms(c.max))
+        v.push(if c.n == 1 { tf!("Latency {}", "Latensi {}", fmt_ms(c.p50)) } else {
+            tf!("Median {}  (lowest {}, highest {})", "Median {}  (terendah {}, tertinggi {})", fmt_ms(c.p50), fmt_ms(c.min), fmt_ms(c.max))
         });
     }
     if c.lost > 0 {
-        v.push(format!("{} dari {} ping hilang ({})", c.lost, c.n, fmt_pct(c.lost as f32 * 100.0 / c.n as f32)));
+        v.push(tf!("{} of {} pings lost ({})", "{} dari {} ping hilang ({})", c.lost, c.n, fmt_pct(c.lost as f32 * 100.0 / c.n as f32)));
     }
     v
 }

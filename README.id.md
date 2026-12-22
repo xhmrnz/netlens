@@ -16,7 +16,7 @@ Pemantau jaringan yang ringan untuk Windows, ditulis dengan Rust.
 
 </div>
 
-![NetLens menunjukkan paket hilang yang berawal di ISP](docs/overview.png)
+![NetLens menunjukkan paket hilang yang berawal di ISP](docs/overview.id.png)
 
 <sub>Mode demo dengan data contoh.</sub>
 
@@ -26,14 +26,16 @@ dan apa yang bisa dilakukan.**
 
 ## Kelebihan
 
-- **Kesimpulan, bukan hanya grafik.** Bagian yang bermasalah disebut namanya: komputer ini, jaringan lokal, ISP, internet, atau target.
-- **Tidak salah tuduh.** Router yang hanya membatasi balasan ping ditandai "Aman diabaikan" dan tidak dijadikan bukti.
-- **Banyak target sekaligus**, lewat ping (ICMP) atau port TCP, IPv4 maupun IPv6.
-- **Riwayat 5 menit sampai 30 hari.** Grafik bisa digeser dan diperbesar, dan setiap gangguan bisa diklik untuk melompat ke waktunya.
-- **Bukti siap kirim.** Ekspor laporan HTML untuk ISP, atau CSV untuk Excel.
-- **Ringan.** Satu file sekitar 8 MB, tanpa instalasi, hak administrator, atau driver paket.
+- **Presisi.** Menyebut bagian jalur yang bermasalah: komputer ini, jaringan lokal, ISP, internet, atau target.
+- **Jujur.** Router yang hanya membatasi balasan ping ditandai "Aman diabaikan", bukan disalahkan.
+- **Serentak.** Pantau banyak target sekaligus, lewat ping atau port TCP, di IPv4 maupun IPv6.
+- **Terekam.** Riwayat tersimpan sampai 30 hari. Geser, perbesar, atau klik gangguan untuk melompat ke waktunya.
+- **Bukti.** Ekspor laporan HTML yang bisa dibaca ISP Anda, atau CSV untuk Excel.
+- **Enteng.** Satu file 8 MB dengan memori sekitar 36 MB. Tanpa instalasi, hak admin, atau driver paket.
+- **Dwibahasa.** Inggris dan Indonesia. Anda memilih saat pertama dibuka dan bisa menggantinya kapan saja.
+- **Privat.** Tanpa akun, telemetri, atau cloud. Riwayat tetap di komputer Anda.
 
-![Tabel rute per hop dengan paket hilang sepanjang waktu](docs/route.png)
+![Tabel rute per hop dengan paket hilang sepanjang waktu](docs/route.id.png)
 
 <sub>Hop 1 dan 4 terus kehilangan balasan tetapi trafiknya tetap lewat, jadi diberi warna abu-abu. Masalah sebenarnya mulai di hop 2.</sub>
 
@@ -57,6 +59,12 @@ tanpa `--demo`, lalu ketik alamat seperti `example.com`, `192.168.1.10`, atau `s
 | Target memblokir ping | Klik tombol "Ping" di kanan atas, ganti ke TCP |
 
 Pemantauan tetap berjalan saat jendela diperkecil, dan berhenti saat jendela ditutup. Laporan disimpan di `Documents\NetLens`.
+
+### Bahasa
+
+Saat pertama dibuka, NetLens menanyakan bahasa yang ingin Anda pakai, Inggris atau Indonesia. Region di setelan Windows
+hanya dipakai untuk menandai saran, dan tidak ada yang berubah sebelum Anda memilih. Untuk menggantinya nanti, pakai
+tombol **EN / ID** di kiri atas atau Setelan. Region hanya dibaca di komputer Anda dan tidak dikirim ke mana pun.
 
 ## Inti aplikasi
 
@@ -136,7 +144,7 @@ adalah milik pemiliknya masing-masing.
 ## Batasan
 
 - Hanya Windows 10 versi 2004 ke atas dan Windows 11. Belum ada versi macOS atau Linux.
-- Tampilannya baru berbahasa Indonesia. [Bantuan terjemahan sangat diterima](CONTRIBUTING.id.md).
+- Tampilannya tersedia dalam bahasa Inggris dan Indonesia. [Bahasa lain sangat diterima](CONTRIBUTING.id.md).
 - Mode TCP mengukur target lewat TCP, tetapi hop di tengah tetap ditelusuri dengan ICMP.
 - Belum diuji dalam pemakaian nyata: pembacaan sinyal Wi-Fi, IPv6 di luar komputer sendiri, dan notifikasi Windows.
 - Untuk rentang di atas 3 jam, median dan P95 adalah perkiraan dari ringkasan per menit.

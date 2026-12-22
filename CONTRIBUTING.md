@@ -8,8 +8,8 @@ Thank you for helping. You do not need to be a Rust expert: bug reports, transla
 
 - **Report a bug.** Open an issue with what you did, what you expected, and what happened, plus your Windows version.
 - **Test what we could not.** Wi-Fi signal reading and IPv6 on real networks still need testers.
-- **Translate the interface.** It is Indonesian only. Texts are still written directly in the code, so the first step is
-  moving them to one place. Please open an issue before starting, so work is not duplicated.
+- **Improve or add a language.** English and Indonesian texts sit side by side in the code, as in `t!("Save", "Simpan")`.
+  Better wording is an easy first change. For a new language, open an issue first, since the macros need extending.
 - **Improve the diagnosis.** If NetLens reached the wrong conclusion, describe the path and the loss per hop.
 
 > **Protect your privacy.** Reports, screenshots, and `netlens.db` contain your addresses, device names, and ISP.
@@ -25,8 +25,9 @@ Follow [Build](README.md#build) once. If `cargo` cannot find `gcc` or `windres`,
 | `cargo run` | Open the app for real |
 | `cargo test` | Run all tests |
 | `cargo clippy --all-targets` | Check for common mistakes |
-| `cargo run -- --demo --potret shot.png 6 0` | Save a screenshot after 6 seconds without showing a window |
-| `cargo run -- --cek example.com 20 --data test-data` | Measure for 20 seconds in the terminal |
+| `cargo run -- --demo --shot shot.png 6 0` | Save a screenshot after 6 seconds without showing a window |
+| `cargo run -- --demo --lang id` | Force a language: `en`, `id`, or `ask` for the first-launch question |
+| `cargo run -- --check example.com 20 --data test-data` | Measure for 20 seconds in the terminal |
 
 Use `build.ps1` for any executable you share. A plain `cargo build --release` stores your Windows user name in the file.
 
@@ -41,6 +42,7 @@ Use `build.ps1` for any executable you share. A plain `cargo build --release` st
 | `src/names.rs`, `src/link.rs` | Device names, network owners, this PC's connection |
 | `src/store.rs`, `src/report.rs` | SQLite history, HTML and CSV export |
 | `src/ui/` | Interface and charts |
+| `src/lang.rs` | Languages and region detection |
 | `src/demo.rs` | Sample data |
 
 New to the code? Read `src/diagnose.rs` first. It is plain logic without Windows calls, and its tests read like examples.
@@ -57,7 +59,7 @@ House rules:
 
 - Every `unsafe` block needs a `// SAFETY:` comment.
 - Use documentation addresses in tests and examples: `192.0.2.x`, `198.51.100.x`, `203.0.113.x`, `example.com`.
-- Keep interface texts short and free of jargon.
+- Write every interface text in both languages with `t!` or `tf!`. Keep it short and free of jargon.
 - Code comments are in Indonesian for now. English comments are fine too.
 - When you change `README.md`, update `README.id.md` as well, or say in the pull request that it needs translating.
 

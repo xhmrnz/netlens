@@ -1,6 +1,7 @@
 //! Ekspor laporan HTML mandiri (bisa langsung dikirim ke ISP) dan CSV.
 
 use crate::diagnose::{Level, Note, fmt_ms, fmt_pct};
+use crate::{t, tf};
 use crate::model::{EventKind, Mode, Target};
 use crate::stats::{Col, MINUTE};
 use crate::ui::chart::{date_clock, duration, y_scale};
@@ -20,10 +21,15 @@ pub fn folder() -> PathBuf {
 }
 
 fn file(t: &Target, ext: &str) -> std::io::Result<PathBuf> {
-    let l = crate::ui::chart::local(crate::stats::now_ms());
     let safe: String = t.name.chars().map(|c| if c.is_alphanumeric() || "-.".contains(c) { c } else { '_' }).collect();
     std::fs::create_dir_all(folder())?;
-    Ok(folder().join(format!("{safe} {}-{:02}-{:02} {:02}.{:02}.{:02}.{ext}", l.wYear, l.wMonth, l.wDay, l.wHour, l.wMinute, l.wSecond)))
+    Ok(folder().join(format!("{safe} {}.{ext}", stamp())))
+}
+
+/// Waktu sekarang untuk nama file. Titik dua tidak boleh dipakai di nama file Windows.
+pub fn stamp() -> String {
+    let l = crate::ui::chart::local(crate::stats::now_ms());
+    format!("{}-{:02}-{:02} {:02}.{:02}.{:02}", l.wYear, l.wMonth, l.wDay, l.wHour, l.wMinute, l.wSecond)
 }
 
 pub fn open(path: &std::path::Path) {
@@ -36,7 +42,7 @@ pub fn open(path: &std::path::Path) {
 pub fn csv_text(t: &Target, from: i64, to: i64) -> String {
     let a = from / MINUTE * MINUTE;
     let n = ((to - a + MINUTE - 1) / MINUTE).clamp(1, 60 * 1440) as usize;
-    let mut out = String::from("waktu,hop,alamat,terkirim,hilang,min_ms,median_ms,p95_ms,maks_ms\n");
+    let mut out = String::from(t!("time,hop,address,sent,lost,min_ms,median_ms,p95_ms,max_ms\n", "waktu,hop,alamat,terkirim,hilang,min_ms,median_ms,p95_ms,maks_ms\n"));
     let mut cols = vec![Col::default(); n];
     let last = t.mid_hops().len() + 1;
     let rows = t.mid_hops().iter().map(|h| (h.addr, &h.series)).chain([(t.addr, &t.dest)]);
@@ -83,25 +89,26 @@ pub fn html_text(t: &Target, s: &Snapshot, from: i64, to: i64) -> String {
         Mode::Tcp(p) => format!("TCP port {p}"),
     };
     let mut h = String::with_capacity(64 * 1024);
-    let _ = write!(h, r#"<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Laporan jaringan: {0}</title><style>
+    let _ = write!(h, r#"<!DOCTYPE html><html lang="{7}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>{8}: {0}</title><style>
 body{{font:14px/1.5 "Segoe UI",system-ui,sans-serif;color:#171b21;max-width:960px;margin:32px auto;padding:0 20px}}
 h1{{font-size:22px;margin:0}}h2{{font-size:16px;margin:28px 0 8px}}.sub{{color:#56606d}}
 .v{{border-left:5px solid {color};background:#f4f6f8;padding:12px 16px;margin:18px 0;border-radius:4px}}.v b{{font-size:17px}}
 table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:6px 8px;border-bottom:1px solid #dde2e8;vertical-align:top}}
 th{{color:#56606d;font-weight:600}}.n{{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}}.note{{color:#56606d;font-size:12.5px}}
 .bad{{color:#d23133;font-weight:600}}svg{{width:100%;height:auto}}@media print{{body{{margin:0}}}}
-</style></head><body><h1>Laporan jaringan: {0}</h1><div class="sub">{1} &middot; {mode}, setiap {2} ms<br>{3} sampai {4} (waktu setempat)</div>
+</style></head><body><h1>{8}: {0}</h1><div class="sub">{1} &middot; {mode}, {2}<br>{3} - {4} ({9})</div>
 <div class="v"><b>{5}</b><br>{6}</div>"#,
-        esc(&t.name), t.addr.map(|a| a.to_string()).unwrap_or_else(|| esc(&t.host)), t.interval_ms,
-        date_clock(from), date_clock(to), esc(&v.headline), esc(&v.detail));
+        esc(&t.name), t.addr.map(|a| a.to_string()).unwrap_or_else(|| esc(&t.host)), tf!("every {} ms", "setiap {} ms", t.interval_ms),
+        date_clock(from), date_clock(to), esc(&v.headline), esc(&v.detail), t!("en", "id"), t!("Network report", "Laporan jaringan"), t!("local time", "waktu setempat"));
 
-    h.push_str("<h2>Latensi ke target</h2>");
+    h.push_str(t!("<h2>Latency to the target</h2>", "<h2>Latensi ke target</h2>"));
     svg(&mut h, t, from, to);
 
-    h.push_str(r#"<h2>Rute</h2><table><tr><th>Hop</th><th>Perangkat</th><th class="n">Hilang</th><th class="n">Median</th><th class="n">P95</th><th class="n">Jitter</th></tr>"#);
+    let _ = write!(h, r#"<h2>{}</h2><table><tr><th>Hop</th><th>{}</th><th class="n">{}</th><th class="n">Median</th><th class="n">P95</th><th class="n">Jitter</th></tr>"#,
+        t!("Route", "Rute"), t!("Device", "Perangkat"), t!("Loss", "Hilang"));
     let row = |h: &mut String, k: String, ip: Option<std::net::IpAddr>, i: &crate::names::HostInfo, st: &crate::stats::Stats, n: &Note| {
-        let ip = ip.map_or("tidak menjawab".into(), |a| a.to_string());
+        let ip = ip.map_or(t!("no answer", "tidak menjawab").into(), |a| a.to_string());
         let who: Vec<String> = [i.name.clone(), i.org.clone(), i.asn.map(|a| format!("AS{a}"))].into_iter().flatten().map(|x| esc(&x)).collect();
         let note = match n {
             Note::None => String::new(),
@@ -119,24 +126,27 @@ th{{color:#56606d;font-weight:600}}.n{{text-align:right;font-variant-numeric:tab
     h.push_str("</table>");
 
     let ev: Vec<_> = t.events.iter().filter(|e| e.t < to && e.end.unwrap_or(to) >= from).collect();
-    let _ = write!(h, "<h2>Kejadian ({})</h2>", ev.len());
+    let _ = write!(h, "<h2>{} ({})</h2>", t!("Events", "Kejadian"), ev.len());
     if ev.is_empty() {
-        h.push_str("<p>Tidak ada gangguan tercatat pada rentang ini.</p>");
+        h.push_str(t!("<p>No problems recorded in this range.</p>", "<p>Tidak ada gangguan tercatat pada rentang ini.</p>"));
     } else {
-        h.push_str("<table><tr><th>Mulai</th><th>Jenis</th><th>Lama</th><th>Keterangan</th></tr>");
+        h.push_str(t!("<table><tr><th>Start</th><th>Type</th><th>Duration</th><th>Details</th></tr>", "<table><tr><th>Mulai</th><th>Jenis</th><th>Lama</th><th>Keterangan</th></tr>"));
         for e in ev.iter().rev().take(500) {
             let (kind, dur) = match e.kind {
-                EventKind::Outage => ("Terputus", e.end.map_or("masih berlangsung".into(), |x| duration(x - e.t))),
-                EventKind::Latency => ("Latensi naik", e.end.map_or("masih berlangsung".into(), |x| duration(x - e.t))),
-                EventKind::Route => ("Rute berubah", "-".into()),
+                EventKind::Outage => (t!("Down", "Terputus"), e.end.map_or(t!("ongoing", "masih berlangsung").into(), |x| duration(x - e.t))),
+                EventKind::Latency => (t!("High latency", "Latensi naik"), e.end.map_or(t!("ongoing", "masih berlangsung").into(), |x| duration(x - e.t))),
+                EventKind::Route => (t!("Route changed", "Rute berubah"), "-".into()),
             };
-            let _ = write!(h, "<tr><td>{}</td><td>{kind}</td><td>{dur}</td><td>{}</td></tr>", date_clock(e.t), esc(&e.detail));
+            let _ = write!(h, "<tr><td>{}</td><td>{kind}</td><td>{dur}</td><td>{}</td></tr>", date_clock(e.t), esc(&e.detail.to_string()));
         }
         h.push_str("</table>");
     }
-    h.push_str(r#"<h2>Cara membaca</h2><p class="note">Paket hilang di hop tengah hanya berarti masalah bila berlanjut sampai ke target.
+    h.push_str(t!(r#"<h2>How to read this</h2><p class="note">Loss at a middle hop is a problem only if it continues to the target.
+Many routers limit their own ping replies while the traffic passing through is unaffected. The median is the middle value,
+and P95 is the level that 95% of measurements stay under. Made with NetLens.</p></body></html>"#,
+        r#"<h2>Cara membaca</h2><p class="note">Paket hilang di hop tengah hanya berarti masalah bila berlanjut sampai ke target.
 Banyak router membatasi balasan ping untuk dirinya sendiri, sementara trafik yang lewat tidak terganggu. Median adalah nilai tengah,
-P95 adalah batas yang tidak dilampaui 95% pengukuran. Dibuat dengan NetLens.</p></body></html>"#);
+P95 adalah batas yang tidak dilampaui 95% pengukuran. Dibuat dengan NetLens.</p></body></html>"#));
     h
 }
 
@@ -149,7 +159,7 @@ fn svg(h: &mut String, t: &Target, from: i64, to: i64) {
     t.dest.columns(from, step, &mut cols, Some(&t.hist));
     let top = y_scale(&cols);
     let (x, y) = (|i: usize| 50.0 + (i as f32 + 0.5) * (W - 50.0) / n as f32, |v: f32| 10.0 + (H - 10.0) * (1.0 - (v / top).min(1.0)));
-    let _ = write!(h, r#"<svg viewBox="0 0 {W} {}" role="img" aria-label="Grafik latensi">"#, H + 34.0);
+    let _ = write!(h, r#"<svg viewBox="0 0 {W} {}" role="img" aria-label="{}">"#, H + 34.0, t!("Latency chart", "Grafik latensi"));
     let tick = crate::ui::chart::tick(top);
     for k in 0..=(top / tick).round() as i32 {
         let v = tick * k as f32;
@@ -170,7 +180,8 @@ fn svg(h: &mut String, t: &Target, from: i64, to: i64) {
     }
     let _ = write!(h, r##"<path d="{band}" stroke="#257de0" stroke-width="2" opacity=".25"/><path d="{line}" fill="none" stroke="#257de0" stroke-width="1.6"/>
 <text x="50" y="{0}" font-size="11" fill="#56606d">{1}</text><text x="{W}" y="{0}" font-size="11" fill="#56606d" text-anchor="end">{2}</text></svg>
-<div class="note">Garis biru: median. Bayangan biru: terendah sampai tertinggi. Merah: paket hilang.</div>"##, H + 26.0, date_clock(from), date_clock(to));
+<div class="note">{3}</div>"##, H + 26.0, date_clock(from), date_clock(to),
+        t!("Blue line: median. Blue shade: lowest to highest. Red: packet loss.", "Garis biru: median. Bayangan biru: terendah sampai tertinggi. Merah: paket hilang."));
 }
 
 #[cfg(test)]

@@ -1,8 +1,9 @@
 pub mod chart;
 pub mod theme;
 
-use crate::Core;
+use crate::{Core, t, tf};
 use crate::diagnose::{HopIn, Level, Note, Seg, fmt_ms, fmt_pct, suitability};
+use crate::lang::{Lang, num};
 use crate::link::LinkKind;
 use crate::model::{Event, EventKind, Mode, Target};
 use crate::notify::Tray;
@@ -21,15 +22,30 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 use theme::{Pal, bold, fade, font, ico, icons, level_icon};
 
-const RANGES: [(&str, i64); 7] = [
-    ("5 mnt", 5 * MINUTE), ("15 mnt", 15 * MINUTE), ("1 jam", 60 * MINUTE), ("6 jam", 360 * MINUTE),
-    ("24 jam", 1440 * MINUTE), ("7 hari", 7 * 1440 * MINUTE), ("30 hari", 30 * 1440 * MINUTE),
-];
-const INTERVALS: [(&str, u32); 7] = [
-    ("0,1 detik", 100), ("0,25 detik", 250), ("0,5 detik", 500), ("1 detik", 1000), ("2,5 detik", 2500), ("5 detik", 5000), ("15 detik", 15000),
-];
+fn ranges() -> [(&'static str, i64); 7] {
+    [
+        (t!("5 min", "5 mnt"), 5 * MINUTE),
+        (t!("15 min", "15 mnt"), 15 * MINUTE),
+        (t!("1 h", "1 jam"), 60 * MINUTE),
+        (t!("6 h", "6 jam"), 360 * MINUTE),
+        (t!("24 h", "24 jam"), 1440 * MINUTE),
+        (t!("7 days", "7 hari"), 7 * 1440 * MINUTE),
+        (t!("30 days", "30 hari"), 30 * 1440 * MINUTE),
+    ]
+}
+fn intervals() -> [(&'static str, u32); 7] {
+    [
+        (t!("0.1 s", "0,1 detik"), 100),
+        (t!("0.25 s", "0,25 detik"), 250),
+        (t!("0.5 s", "0,5 detik"), 500),
+        (t!("1 s", "1 detik"), 1000),
+        (t!("2.5 s", "2,5 detik"), 2500),
+        (t!("5 s", "5 detik"), 5000),
+        (t!("15 s", "15 detik"), 15000),
+    ]
+}
 
-/// Potret otomatis untuk pengujian tampilan: `--potret file.png detik`.
+/// Potret otomatis untuk pengujian tampilan: `--shot file.png detik`.
 pub struct Shot {
     pub path: PathBuf,
     pub at: Instant,
@@ -68,6 +84,8 @@ pub struct App {
     toast: Option<(String, Option<PathBuf>, Instant)>,
     confirm_delete: bool,
     settings_open: bool,
+    /// Bahasa ditanyakan sekali saat pertama dibuka.
+    ask_lang: bool,
     port_text: String,
     shot: Option<Shot>,
     saved: Receiver<Result<PathBuf, String>>,
@@ -132,6 +150,7 @@ impl App {
             toast: None,
             confirm_delete: false,
             settings_open: false,
+            ask_lang: s.lang.is_none(),
             port_text: "443".into(),
             shot,
             saved,
@@ -153,6 +172,16 @@ impl App {
         let _ = c.store.send(Msg::Settings(s));
     }
 
+    fn set_lang(&mut self, l: Lang) {
+        crate::lang::set(l);
+        self.core().shared.settings.write().lang = Some(l);
+        self.ask_lang = false;
+        self.input_error = None;
+        self.cache = None;
+        self.tray.relabel();
+        self.save_settings();
+    }
+
     fn select(&mut self, id: i64) {
         self.sel = id;
         self.end = None;
@@ -167,7 +196,7 @@ impl App {
         }
         let (host, mode) = crate::parse_target(&raw);
         if host.chars().any(|c| c.is_whitespace()) || host.is_empty() {
-            self.input_error = Some("Isi satu alamat, tanpa spasi.".into());
+            self.input_error = Some(t!("Enter one address, without spaces.", "Isi satu alamat, tanpa spasi.").into());
             return;
         }
         let dup = self.core().shared.targets.read().iter().find_map(|t| {
@@ -213,15 +242,26 @@ impl App {
             logo(ui.painter(), r, p);
             ui.label(RichText::new("NetLens").font(bold(18.0)).color(p.ink));
             if self.core().demo {
-                ui.label(RichText::new("data contoh").size(12.0).color(p.warn)).on_hover_text("Mode demo: tidak ada pengukuran");
+                ui.label(RichText::new(t!("sample data", "data contoh")).size(12.0).color(p.warn)).on_hover_text(t!("Demo mode: nothing is measured", "Mode demo: tidak ada pengukuran"));
             }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let now = crate::lang::get();
+                ui.menu_button(now.code(), |ui| {
+                    for l in Lang::ALL {
+                        if ui.selectable_label(l == now, l.name()).clicked() {
+                            self.set_lang(l);
+                            ui.close();
+                        }
+                    }
+                }).response.on_hover_text("Language / Bahasa");
+            });
         });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let w = ui.available_width() - 42.0;
-            let e = ui.add_sized([w, 30.0], egui::TextEdit::singleline(&mut self.input).hint_text("google.com atau 10.0.0.5:443"));
+            let e = ui.add_sized([w, 30.0], egui::TextEdit::singleline(&mut self.input).hint_text(t!("google.com or 10.0.0.5:443", "google.com atau 10.0.0.5:443")));
             let enter = e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            let b = ui.add_sized([34.0, 30.0], Button::new(RichText::new(ico::ADD).font(icons(13.0)))).on_hover_text("Tambah target");
+            let b = ui.add_sized([34.0, 30.0], Button::new(RichText::new(ico::ADD).font(icons(13.0)))).on_hover_text(t!("Add target", "Tambah target"));
             if enter || b.clicked() {
                 self.add();
             }
@@ -258,7 +298,7 @@ impl App {
         q.rect(r, 8.0, p.card, Stroke::new(1.0, p.border), StrokeKind::Inside);
         let x = r.left() + 12.0;
         let (ic, name) = match (l.up, l.kind) {
-            (false, _) => (ico::ERR, "Tidak terhubung".to_string()),
+            (false, _) => (ico::ERR, t!("Not connected", "Tidak terhubung").to_string()),
             (_, LinkKind::Wifi) => (ico::WIFI, l.name.clone()),
             _ => (ico::ETH, l.name.clone()),
         };
@@ -269,7 +309,7 @@ impl App {
             info.push(rate(l.speed_bps as f32));
         }
         if let Some(d) = l.rssi {
-            info.push(format!("sinyal {d} dBm ({})", if d >= -60 { "kuat" } else if d >= -70 { "cukup" } else { "lemah" }));
+            info.push(tf!("signal {d} dBm ({})", "sinyal {d} dBm ({})", if d >= -60 { t!("strong", "kuat") } else if d >= -70 { t!("fair", "cukup") } else { t!("weak", "lemah") }));
         }
         let gw = l.gateway.map_or("-".into(), |g| g.to_string());
         let ip = l.local.map_or("-".into(), |g| g.to_string());
@@ -278,10 +318,10 @@ impl App {
         let (rx, tx) = l.history.back().map_or((0.0, 0.0), |s| (s.rx_bps, s.tx_bps));
         let y = r.top() + 77.0;
         q.circle_filled(pos2(x + 4.0, y), 4.0, p.blue);
-        q.text(pos2(x + 14.0, y), Align2::LEFT_CENTER, format!("Unduh {}", rate(rx)), font(12.0), p.ink2);
+        q.text(pos2(x + 14.0, y), Align2::LEFT_CENTER, tf!("Down {}", "Unduh {}", rate(rx)), font(12.0), p.ink2);
         let x2 = r.center().x + 4.0;
         q.circle_filled(pos2(x2 + 4.0, y), 4.0, p.orange);
-        q.text(pos2(x2 + 14.0, y), Align2::LEFT_CENTER, format!("Unggah {}", rate(tx)), font(12.0), p.ink2);
+        q.text(pos2(x2 + 14.0, y), Align2::LEFT_CENTER, tf!("Up {}", "Unggah {}", rate(tx)), font(12.0), p.ink2);
     }
 
     // ---------- Bagian utama ----------
@@ -346,28 +386,28 @@ impl App {
                 ui.label(RichText::new(sub).color(p.ink2).size(12.5));
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button(icon_text(ico::GEAR, "", p.ink)).on_hover_text("Setelan").clicked() {
+                if ui.button(icon_text(ico::GEAR, "", p.ink)).on_hover_text(t!("Settings", "Setelan")).clicked() {
                     self.settings_open = true;
                 }
-                if ui.button(icon_text(ico::DEL, "", p.ink)).on_hover_text("Hapus target").clicked() {
+                if ui.button(icon_text(ico::DEL, "", p.ink)).on_hover_text(t!("Delete target", "Hapus target")).clicked() {
                     self.confirm_delete = true;
                 }
-                ui.menu_button(icon_text(ico::SAVE, "Simpan", p.ink), |ui| {
+                ui.menu_button(icon_text(ico::SAVE, t!("Save", "Simpan"), p.ink), |ui| {
                     ui.set_min_width(230.0);
-                    if ui.button("Laporan untuk ISP (HTML)").clicked() {
+                    if ui.button(t!("Report for your ISP (HTML)", "Laporan untuk ISP (HTML)")).clicked() {
                         self.export(true);
                         ui.close();
                     }
-                    if ui.button("Data per menit (CSV)").clicked() {
+                    if ui.button(t!("Per-minute data (CSV)", "Data per menit (CSV)")).clicked() {
                         self.export(false);
                         ui.close();
                     }
-                    if ui.button("Gambar jendela ini (PNG)").clicked() {
+                    if ui.button(t!("Picture of this window (PNG)", "Gambar jendela ini (PNG)")).clicked() {
                         ui.close();
                         self.picture(ui.ctx(), None);
                     }
                 });
-                let (ic, s) = if paused { (ico::PLAY, "Lanjutkan") } else { (ico::PAUSE, "Jeda") };
+                let (ic, s) = if paused { (ico::PLAY, t!("Resume", "Lanjutkan")) } else { (ico::PAUSE, t!("Pause", "Jeda")) };
                 if ui.button(icon_text(ic, s, p.ink)).clicked() {
                     self.edit(|t| {
                         t.paused = !t.paused;
@@ -377,9 +417,9 @@ impl App {
                         }
                     });
                 }
-                let label = INTERVALS.iter().find(|x| x.1 == interval).map_or(format!("{interval} ms"), |x| x.0.to_string());
-                ui.menu_button(format!("Tiap {label}"), |ui| {
-                    for (s, ms) in INTERVALS {
+                let label = intervals().iter().find(|x| x.1 == interval).map_or(format!("{interval} ms"), |x| x.0.to_string());
+                ui.menu_button(tf!("Every {label}", "Tiap {label}"), |ui| {
+                    for (s, ms) in intervals() {
                         if ui.selectable_label(ms == interval, s).clicked() {
                             self.edit(|t| t.interval_ms = ms);
                             ui.close();
@@ -399,14 +439,14 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label("TCP port");
                         ui.add(egui::TextEdit::singleline(&mut self.port_text).desired_width(54.0));
-                        if ui.button("Pakai").clicked()
+                        if ui.button(t!("Use", "Pakai")).clicked()
                             && let Ok(port @ 1..) = self.port_text.trim().parse::<u16>()
                         {
                             set(self, Mode::Tcp(port));
                             ui.close();
                         }
                     });
-                }).response.on_hover_text("Cara mengukur. TCP dipakai bila target memblokir ping.");
+                }).response.on_hover_text(t!("How to measure. Use TCP if the target blocks pings.", "Cara mengukur. TCP dipakai bila target memblokir ping."));
             });
         });
     }
@@ -418,7 +458,7 @@ impl App {
         let (name, sub, mode, interval, paused, live) = {
             let t = tr.read();
             let info = t.addr.and_then(|a| self.core().shared.names.get(&a)).unwrap_or_default();
-            let mut sub = vec![t.addr.map_or_else(|| "mencari alamat...".into(), |a| a.to_string())];
+            let mut sub = vec![t.addr.map_or_else(|| t!("looking up address...", "mencari alamat...").into(), |a| a.to_string())];
             sub.extend(info.name.filter(|n| *n != t.name));
             sub.extend(info.org);
             (t.name.clone(), sub.join("  |  "), t.mode, t.interval_ms, t.paused, t.dest.last_reply())
@@ -451,20 +491,20 @@ impl App {
     fn timeline(&mut self, ui: &mut Ui, p: &Pal, c: &Cache) {
         card(p).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Latensi ke target").font(bold(14.5)).color(p.ink));
+                ui.label(RichText::new(t!("Latency to target", "Latensi ke target")).font(bold(14.5)).color(p.ink));
                 legend(ui, p, fade(p.blue, 1.0), "median");
-                legend(ui, p, fade(p.blue, 0.45), "terendah sampai P95");
-                legend(ui, p, p.bad, "paket hilang");
+                legend(ui, p, fade(p.blue, 0.45), t!("lowest to P95", "terendah sampai P95"));
+                legend(ui, p, p.bad, t!("packet loss", "paket hilang"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    for (s, ms) in RANGES.iter().rev() {
+                    for (s, ms) in ranges().iter().rev() {
                         if ui.add(Button::new(*s).selected(self.range == *ms).small()).clicked() {
                             self.range = *ms;
                             self.save_settings();
                         }
                     }
                     if self.end.is_some() {
-                        let b = Button::new(icon_text(ico::PLAY, "Kembali ke sekarang", Color32::WHITE)).fill(p.blue).small();
+                        let b = Button::new(icon_text(ico::PLAY, t!("Back to now", "Kembali ke sekarang"), Color32::WHITE)).fill(p.blue).small();
                         if ui.add(b).clicked() {
                             self.end = None;
                         }
@@ -480,11 +520,11 @@ impl App {
             let link = sh.link.read();
             let hist = &link.history;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Trafik komputer ini").font(bold(12.5)).color(p.ink2));
-                legend(ui, p, p.blue, "unduh");
-                legend(ui, p, p.orange, "unggah");
+                ui.label(RichText::new(t!("This PC's traffic", "Trafik komputer ini")).font(bold(12.5)).color(p.ink2));
+                legend(ui, p, p.blue, t!("download", "unduh"));
+                legend(ui, p, p.orange, t!("upload", "unggah"));
                 if hist.front().is_none_or(|s| s.t > tl.start + 2 * MINUTE) {
-                    ui.label(RichText::new("direkam selama aplikasi terbuka, 3 jam terakhir").color(p.ink3).size(11.5));
+                    ui.label(RichText::new(t!("recorded while the app is open, last 3 hours", "direkam selama aplikasi terbuka, 3 jam terakhir")).color(p.ink3).size(11.5));
                 }
             });
             let (r2, resp2) = ui.allocate_exact_size(vec2(w, 46.0), Sense::hover());
@@ -516,7 +556,7 @@ impl App {
                 let t0 = tl.start + i * tl.step;
                 let mut lines = describe(&c.cols[i as usize], t0, tl.step);
                 for e in c.events.iter().filter(|e| e.t < t0 + 6 * tl.step && e.end.unwrap_or(i64::MAX) >= t0 - 6 * tl.step).take(3) {
-                    lines.push(e.detail.clone());
+                    lines.push(e.detail.to_string());
                 }
                 resp.clone().on_hover_ui_at_pointer(|ui| {
                     ui.label(RichText::new(&lines[0]).color(p.ink2).size(12.0));
@@ -525,24 +565,24 @@ impl App {
                     }
                 });
             }
-            ui.label(RichText::new("Geser grafik untuk melihat masa lalu. Ctrl + roda mouse untuk memperbesar.").color(p.ink3).size(11.5));
+            ui.label(RichText::new(t!("Drag the chart to see the past. Ctrl + mouse wheel to zoom.", "Geser grafik untuk melihat masa lalu. Ctrl + roda mouse untuk memperbesar.")).color(p.ink3).size(11.5));
         });
     }
 
     fn routes(&mut self, ui: &mut Ui, p: &Pal, c: &Cache) {
         card(p).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Rute per hop").font(bold(14.5)).color(p.ink));
+                ui.label(RichText::new(t!("Route by hop", "Rute per hop")).font(bold(14.5)).color(p.ink));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    legend(ui, p, fade(p.ink3, 0.55), "hilang, tidak berpengaruh");
-                    legend(ui, p, p.bad, "hilang");
-                    ui.label(RichText::new("tinggi").color(p.ink2).size(11.5));
+                    legend(ui, p, fade(p.ink3, 0.55), t!("lost, harmless", "hilang, tidak berpengaruh"));
+                    legend(ui, p, p.bad, t!("lost", "hilang"));
+                    ui.label(RichText::new(t!("high", "tinggi")).color(p.ink2).size(11.5));
                     let (r, _) = ui.allocate_exact_size(vec2(60.0, 9.0), Sense::hover());
                     for k in 0..30 {
                         let x = r.left() + k as f32 * 2.0;
                         ui.painter().rect_filled(Rect::from_min_size(pos2(x, r.top()), vec2(2.0, 9.0)), 0.0, p.heat(k as f32 / 29.0));
                     }
-                    ui.label(RichText::new("latensi rendah").color(p.ink2).size(11.5));
+                    ui.label(RichText::new(t!("low latency", "latensi rendah")).color(p.ink2).size(11.5));
                 });
             });
             let s = &c.snap;
@@ -555,12 +595,12 @@ impl App {
             let (hr, _) = ui.allocate_exact_size(vec2(w, 20.0), Sense::hover());
             let q = ui.painter().clone();
             let head = |x: f32, a: Align2, s: &str| { q.text(pos2(x, hr.center().y), a, s, font(11.5), p.ink3); };
-            head(g.name, Align2::LEFT_CENTER, "Perangkat");
-            head(g.loss, Align2::RIGHT_CENTER, "Hilang");
+            head(g.name, Align2::LEFT_CENTER, t!("Device", "Perangkat"));
+            head(g.loss, Align2::RIGHT_CENTER, t!("Loss", "Hilang"));
             head(g.med, Align2::RIGHT_CENTER, "Median");
             head(g.p95, Align2::RIGHT_CENTER, "P95");
-            head(g.bar.0, Align2::LEFT_CENTER, &format!("Sebaran, 0-{}", fmt_ms(top)));
-            head(g.heat.0, Align2::LEFT_CENTER, "Sepanjang waktu");
+            head(g.bar.0, Align2::LEFT_CENTER, &tf!("Spread, 0-{}", "Sebaran, 0-{}", fmt_ms(top)));
+            head(g.heat.0, Align2::LEFT_CENTER, t!("Over time", "Sepanjang waktu"));
             for (k, (h, hop)) in all.into_iter().chain([(&dest, None)]).enumerate() {
                 let note = hop.map_or(&Note::None, |i| &s.verdict.notes[i]);
                 self.hop_row(ui, p, &g, k, h, hop.is_none(), note, &c.hop_cols[k], top, c, w);
@@ -590,7 +630,7 @@ impl App {
         };
         q.text(pos2(r.left() + 8.0, y), Align2::CENTER_CENTER, ic, icons(13.0), col);
         q.text(pos2(r.left() + 34.0, y), Align2::CENTER_CENTER, k + 1, font(13.0), p.ink2);
-        let ip = h.addr.map_or("Tidak menjawab".to_string(), |a| a.to_string());
+        let ip = h.addr.map_or(t!("No answer", "Tidak menjawab").to_string(), |a| a.to_string());
         let title = h.info.name.clone().unwrap_or_else(|| ip.clone());
         let mut sub: Vec<String> = Vec::new();
         if is_dest {
@@ -601,17 +641,17 @@ impl App {
         }
         sub.extend(h.info.org.clone());
         if culprit {
-            sub.insert(0, "Masalah mulai di sini".into());
+            sub.insert(0, t!("Problem starts here", "Masalah mulai di sini").into());
         } else if calm {
-            sub.insert(0, "Aman diabaikan".into());
+            sub.insert(0, t!("Safe to ignore", "Aman diabaikan").into());
         }
         let nw = g.loss - 64.0 - g.name;
         if sub.is_empty() {
             sub.push(match c.snap.verdict.hop_seg.get(k) {
-                _ if h.addr.is_some_and(crate::names::is_public) => "Pemilik tidak diketahui",
-                Some(Seg::Local) => "Jaringan lokal",
-                Some(Seg::Isp) => "Jaringan internal ISP",
-                _ => "Perantara",
+                _ if h.addr.is_some_and(crate::names::is_public) => t!("Unknown owner", "Pemilik tidak diketahui"),
+                Some(Seg::Local) => t!("Local network", "Jaringan lokal"),
+                Some(Seg::Isp) => t!("ISP internal network", "Jaringan internal ISP"),
+                _ => t!("Intermediate", "Perantara"),
             }.into());
         }
         fit(q, pos2(g.name, y - 8.0), Align2::LEFT_CENTER, &title, if is_dest || culprit { bold(13.0) } else { font(13.0) }, if silent { p.ink3 } else { p.ink }, nw);
@@ -643,8 +683,8 @@ impl App {
             if let Some(a) = h.info.asn {
                 ui.label(RichText::new(format!("{} (AS{a})", h.info.org.clone().unwrap_or_default())).color(p.ink2));
             }
-            ui.label(RichText::new(if silent { format!("{} ping, tidak ada balasan", st.n) } else {
-                format!("Terendah {}, rata-rata {}, tertinggi {}\nJitter {}, {} dari {} ping hilang",
+            ui.label(RichText::new(if silent { tf!("{} pings, no replies", "{} ping, tidak ada balasan", st.n) } else {
+                tf!("Lowest {}, average {}, highest {}\nJitter {}, {} of {} pings lost", "Terendah {}, rata-rata {}, tertinggi {}\nJitter {}, {} dari {} ping hilang",
                     fmt_ms(st.min), fmt_ms(st.avg), fmt_ms(st.max), fmt_ms(st.jitter), st.lost, st.n)
             }).color(p.ink2));
             if !is_dest
@@ -653,7 +693,7 @@ impl App {
                 && hop.seen.len() > 1
             {
                 let l: Vec<String> = hop.seen.iter().map(|a| a.to_string()).collect();
-                ui.label(RichText::new(format!("Jalur bercabang: {}", l.join(", "))).color(p.ink2));
+                ui.label(RichText::new(tf!("Parallel paths: {}", "Jalur bercabang: {}", l.join(", "))).color(p.ink2));
             }
             if let Some(m) = ui.ctx().pointer_latest_pos().filter(|m| hr.contains(*m)) {
                 let i = (((m.x - hr.left()) / hr.width() * cols.len() as f32) as usize).min(cols.len() - 1);
@@ -669,9 +709,9 @@ impl App {
         let mut jump = None;
         card(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Kejadian pada rentang ini").font(bold(14.5)).color(p.ink));
+            ui.label(RichText::new(t!("Events in this range", "Kejadian pada rentang ini")).font(bold(14.5)).color(p.ink));
             if c.events.is_empty() {
-                ui.label(RichText::new("Belum ada gangguan tercatat.").color(p.ink2));
+                ui.label(RichText::new(t!("No problems recorded.", "Belum ada gangguan tercatat.")).color(p.ink2));
             }
             for e in c.events.iter().rev().take(50) {
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
@@ -680,9 +720,9 @@ impl App {
                     q.rect_filled(r, 4.0, p.raised);
                 }
                 let (ic, col, kind) = match e.kind {
-                    EventKind::Outage => (ico::ERR, p.bad, "Terputus"),
-                    EventKind::Latency => (ico::WARN, p.warn, "Latensi naik"),
-                    EventKind::Route => (ico::SWAP, p.ink2, "Rute berubah"),
+                    EventKind::Outage => (ico::ERR, p.bad, t!("Down", "Terputus")),
+                    EventKind::Latency => (ico::WARN, p.warn, t!("High latency", "Latensi naik")),
+                    EventKind::Route => (ico::SWAP, p.ink2, t!("Route changed", "Rute berubah")),
                 };
                 let y = r.center().y;
                 q.text(pos2(r.left() + 10.0, y), Align2::CENTER_CENTER, ic, icons(12.0), col);
@@ -690,12 +730,12 @@ impl App {
                 q.text(pos2(r.left() + 140.0, y), Align2::LEFT_CENTER, kind, bold(12.5), p.ink);
                 let dur = match (e.kind, e.end) {
                     (EventKind::Route, _) => String::new(),
-                    (_, None) => "masih berlangsung".into(),
+                    (_, None) => t!("ongoing", "masih berlangsung").into(),
                     (_, Some(x)) => duration(x - e.t),
                 };
                 q.text(pos2(r.left() + 238.0, y), Align2::LEFT_CENTER, dur, font(12.5), p.ink);
-                fit(q, pos2(r.left() + 356.0, y), Align2::LEFT_CENTER, &e.detail, font(12.5), p.ink2, r.width() - 366.0);
-                if resp.on_hover_text("Klik untuk melihat saat kejadian").clicked() {
+                fit(q, pos2(r.left() + 356.0, y), Align2::LEFT_CENTER, &e.detail.to_string(), font(12.5), p.ink2, r.width() - 366.0);
+                if resp.on_hover_text(t!("Click to jump to this moment", "Klik untuk melihat saat kejadian")).clicked() {
                     jump = Some((e.t + e.end.unwrap_or_else(now_ms)) / 2);
                 }
             }
@@ -727,9 +767,9 @@ impl App {
                 if html {
                     crate::report::open(&f);
                 }
-                (format!("Tersimpan: {}", f.file_name().unwrap_or_default().to_string_lossy()), Some(f), Instant::now())
+                (tf!("Saved: {}", "Tersimpan: {}", f.file_name().unwrap_or_default().to_string_lossy()), Some(f), Instant::now())
             }
-            Err(e) => (format!("Gagal menyimpan: {e}"), None, Instant::now()),
+            Err(e) => (tf!("Could not save: {e}", "Gagal menyimpan: {e}"), None, Instant::now()),
         });
     }
 
@@ -737,7 +777,7 @@ impl App {
         let (tx, c2) = (self.saved_tx.clone(), ctx.clone());
         let path = path.unwrap_or_else(|| {
             let _ = std::fs::create_dir_all(crate::report::folder());
-            crate::report::folder().join(format!("NetLens {}.png", date_clock(now_ms())))
+            crate::report::folder().join(format!("NetLens {}.png", crate::report::stamp()))
         });
         let cb = egui::ScreenshotCallback::new(move |img| {
             let _ = tx.send(png(&path, &img).map(|()| path));
@@ -748,21 +788,51 @@ impl App {
     }
 
     fn dialogs(&mut self, ctx: &egui::Context, p: &Pal) {
+        if self.ask_lang {
+            let mut pick = None;
+            let hint = crate::lang::detect();
+            let m = egui::Modal::new(egui::Id::unique("bahasa")).show(ctx, |ui| {
+                ui.set_width(300.0);
+                ui.label(RichText::new("Choose a language").font(bold(17.0)).color(p.ink));
+                ui.label(RichText::new("Pilih bahasa").color(p.ink2));
+                ui.add_space(8.0);
+                for l in Lang::ALL {
+                    let note = match l {
+                        _ if hint != Some(l) => "",
+                        Lang::En => " (suggested)",
+                        Lang::Id => " (disarankan)",
+                    };
+                    let mut text = RichText::new(format!("{}{note}", l.name()));
+                    let main = l == hint.unwrap_or_default();
+                    if main {
+                        text = text.color(Color32::WHITE);
+                    }
+                    let b = Button::new(text);
+                    if ui.add_sized([300.0, 34.0], if main { b.fill(p.blue) } else { b }).clicked() {
+                        pick = Some(l);
+                    }
+                }
+            });
+            // Ditutup tanpa memilih: pakai bahasa Inggris, dan tidak ditanya lagi.
+            if let Some(l) = pick.or(m.should_close().then_some(Lang::En)) {
+                self.set_lang(l);
+            }
+        }
         if self.confirm_delete {
             let name = self.core().shared.find(self.sel).map(|t| t.read().name.clone()).unwrap_or_default();
             let m = egui::Modal::new(egui::Id::unique("hapus")).show(ctx, |ui| {
                 ui.set_width(340.0);
-                ui.label(RichText::new(format!("Hapus {name}?")).font(bold(16.0)).color(p.ink));
-                ui.label(RichText::new("Seluruh riwayat dan kejadiannya ikut terhapus dan tidak bisa dikembalikan.").color(p.ink2));
+                ui.label(RichText::new(tf!("Delete {name}?", "Hapus {name}?")).font(bold(16.0)).color(p.ink));
+                ui.label(RichText::new(t!("All of its history and events are deleted too. This cannot be undone.", "Seluruh riwayat dan kejadiannya ikut terhapus dan tidak bisa dikembalikan.")).color(p.ink2));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.add(Button::new(RichText::new("Hapus target").color(Color32::WHITE)).fill(p.bad)).clicked() {
+                    if ui.add(Button::new(RichText::new(t!("Delete target", "Hapus target")).color(Color32::WHITE)).fill(p.bad)).clicked() {
                         self.core().remove(self.sel);
                         let s = self.core().shared.settings.read().clone();
                         self.select(selected_or_first(&self.core().shared, &s));
                         self.confirm_delete = false;
                     }
-                    if ui.button("Batal").clicked() {
+                    if ui.button(t!("Cancel", "Batal")).clicked() {
                         self.confirm_delete = false;
                     }
                 });
@@ -774,30 +844,36 @@ impl App {
         if self.settings_open {
             let mut s = self.core().shared.settings.read().clone();
             let before = serde_json::to_string(&s).unwrap_or_default();
-            let owner = s.lookup_owner;
+            let (owner, lang) = (s.lookup_owner, s.lang);
             let m = egui::Modal::new(egui::Id::unique("setelan")).show(ctx, |ui| {
                 ui.set_width(420.0);
-                ui.label(RichText::new("Setelan").font(bold(17.0)).color(p.ink));
+                ui.label(RichText::new(t!("Settings", "Setelan")).font(bold(17.0)).color(p.ink));
                 ui.add_space(4.0);
-                ui.checkbox(&mut s.dark, "Tampilan gelap");
-                ui.checkbox(&mut s.notify, "Beri tahu saat target terputus dan tersambung lagi");
-                ui.checkbox(&mut s.lookup_owner, "Tampilkan pemilik jaringan tiap hop");
-                ui.label(RichText::new("Alamat IP publik di rute ditanyakan ke DNS Team Cymru. Alamat jaringan lokal tidak pernah dikirim.").color(p.ink3).size(12.0));
                 ui.horizontal(|ui| {
-                    ui.label("Simpan riwayat selama");
-                    ui.add(egui::DragValue::new(&mut s.keep_days).range(7..=730).suffix(" hari"));
+                    ui.label(t!("Language", "Bahasa"));
+                    for l in Lang::ALL {
+                        ui.selectable_value(&mut s.lang, Some(l), l.name());
+                    }
+                });
+                ui.checkbox(&mut s.dark, t!("Dark theme", "Tampilan gelap"));
+                ui.checkbox(&mut s.notify, t!("Notify me when a target goes down and comes back", "Beri tahu saat target terputus dan tersambung lagi"));
+                ui.checkbox(&mut s.lookup_owner, t!("Show who owns the network at each hop", "Tampilkan pemilik jaringan tiap hop"));
+                ui.label(RichText::new(t!("Public IP addresses on the route are looked up in Team Cymru's DNS. Local addresses are never sent there.", "Alamat IP publik di rute ditanyakan ke DNS Team Cymru. Alamat jaringan lokal tidak pernah dikirim.")).color(p.ink3).size(12.0));
+                ui.horizontal(|ui| {
+                    ui.label(t!("Keep history for", "Simpan riwayat selama"));
+                    ui.add(egui::DragValue::new(&mut s.keep_days).range(7..=730).suffix(t!(" days", " hari")));
                 });
                 ui.add_space(4.0);
                 let db = &self.core().db;
                 let mb = std::fs::metadata(db).map_or(0.0, |m| m.len() as f32 / 1e6);
-                ui.label(RichText::new(format!("Riwayat memakai {} MB. {} probe terkirim sejak dibuka.",
-                    format!("{mb:.1}").replace('.', ","), self.core().shared.probes_sent.load(Ordering::Relaxed))).color(p.ink2).size(12.5));
+                ui.label(RichText::new(tf!("History uses {} MB. {} probes sent since the app was opened.", "Riwayat memakai {} MB. {} probe terkirim sejak dibuka.",
+                    num(format!("{mb:.1}")), self.core().shared.probes_sent.load(Ordering::Relaxed))).color(p.ink2).size(12.5));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.add(Button::new(RichText::new("Selesai").color(Color32::WHITE)).fill(p.blue)).clicked() {
+                    if ui.add(Button::new(RichText::new(t!("Done", "Selesai")).color(Color32::WHITE)).fill(p.blue)).clicked() {
                         self.settings_open = false;
                     }
-                    if ui.button("Buka folder laporan").clicked() {
+                    if ui.button(t!("Open reports folder", "Buka folder laporan")).clicked() {
                         let _ = std::fs::create_dir_all(crate::report::folder());
                         crate::report::open(&crate::report::folder());
                     }
@@ -811,8 +887,12 @@ impl App {
                 if owner != s.lookup_owner {
                     self.core().shared.names.clear();
                 }
+                let new = s.lang.filter(|_| s.lang != lang);
                 *self.core().shared.settings.write() = s;
-                self.save_settings();
+                match new {
+                    Some(l) => self.set_lang(l),
+                    None => self.save_settings(),
+                }
             }
         }
         if let Some((msg, path, at)) = self.toast.clone() {
@@ -824,7 +904,7 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&msg).color(p.ink));
                             if let Some(f) = &path
-                                && ui.button("Buka folder").clicked()
+                                && ui.button(t!("Open folder", "Buka folder")).clicked()
                                 && let Some(d) = f.parent()
                             {
                                 crate::report::open(d);
@@ -900,11 +980,11 @@ fn target_card(ui: &mut Ui, p: &Pal, t: &Target, selected: bool) -> egui::Respon
     let ic = if t.paused { ico::PAUSE } else { level_icon(lvl) };
     q.text(pos2(x + 6.0, r.top() + 18.0), Align2::CENTER_CENTER, ic, icons(12.0), p.level(lvl));
     let val = if t.paused {
-        "jeda".into()
+        t!("paused", "jeda").into()
     } else if t.resolve_error.is_some() {
-        "tidak ada".into()
+        t!("not found", "tidak ada").into()
     } else if lost_now >= 3 {
-        "putus".into()
+        t!("down", "putus").into()
     } else {
         t.dest.last_reply().map_or("...".into(), |s| fmt_ms(s.us as f32 / 1000.0))
     };
@@ -916,7 +996,7 @@ fn target_card(ui: &mut Ui, p: &Pal, t: &Target, selected: bool) -> egui::Respon
     let lw = if s.lost > 0 { 66.0 } else { 0.0 };
     chart::spark(q, Rect::from_min_max(pos2(x, r.top() + 34.0), pos2(r.right() - 12.0 - lw, r.bottom() - 9.0)), &cols, p);
     if s.lost > 0 {
-        q.text(pos2(r.right() - 12.0, r.bottom() - 17.0), Align2::RIGHT_CENTER, format!("{} hilang", fmt_pct(s.loss())), font(11.0), p.ink2);
+        q.text(pos2(r.right() - 12.0, r.bottom() - 17.0), Align2::RIGHT_CENTER, tf!("{} lost", "{} hilang", fmt_pct(s.loss())), font(11.0), p.ink2);
     }
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
@@ -932,7 +1012,7 @@ fn verdict(ui: &mut Ui, p: &Pal, s: &Snapshot) {
             ui.label(RichText::new(&v.headline).font(bold(18.0)).color(p.ink));
             ui.label(RichText::new(&v.detail).color(p.ink).size(14.0));
             for a in &v.advice {
-                ui.label(RichText::new(format!("Saran: {a}")).color(p.ink2).size(13.0));
+                ui.label(RichText::new(tf!("Advice: {a}", "Saran: {a}")).color(p.ink2).size(13.0));
             }
         });
     let c = pos2(r.response.rect.left() + 32.0, r.response.rect.top() + 32.0);
@@ -955,17 +1035,17 @@ fn path_strip(ui: &mut Ui, p: &Pal, s: &Snapshot, adapter: &str) {
     for i in 0..n {
         let b = Rect::from_min_size(pos2(r.left() + i as f32 * (w + gap), r.top()), vec2(w, r.height()));
         let (ic, title, name, value, lvl) = if i == 0 {
-            (ico::PC, "Komputer ini", adapter.to_string(), String::new(), if s.input.link_up { Level::Good } else { Level::Critical })
+            (ico::PC, t!("This PC", "Komputer ini"), adapter.to_string(), String::new(), if s.input.link_up { Level::Good } else { Level::Critical })
         } else {
             let g = &segs[i - 1];
             let (ic, title) = match g.seg {
-                Seg::Local => (ico::ROUTER, "Jaringan lokal"),
+                Seg::Local => (ico::ROUTER, t!("Local network", "Jaringan lokal")),
                 Seg::Isp => (ico::CLOUD, "ISP"),
                 Seg::Transit => (ico::GLOBE, "Internet"),
                 Seg::Target => (ico::FLAG, "Target"),
             };
             let name = if g.label == title { String::new() } else { g.label.clone() };
-            let v = if g.responding { format!("+{}", fmt_ms(g.added_ms)) } else { "tidak menjawab".into() };
+            let v = if g.responding { format!("+{}", fmt_ms(g.added_ms)) } else { t!("no answer", "tidak menjawab").into() };
             (ic, title, name, v, g.level)
         };
         let bad = lvl > Level::Good;
@@ -1005,12 +1085,12 @@ fn tiles(ui: &mut Ui, p: &Pal, s: &Snapshot, live: Option<f32>) {
     let d = &s.dest;
     let ms = |v: f32| if d.ok() > 0 { fmt_ms(v) } else { "-".into() };
     let t: [(&str, String, &str); 6] = [
-        ("Sekarang", live.map_or("-".into(), fmt_ms), "Balasan ping terakhir"),
-        ("Median", ms(d.p50), "Nilai tengah: separuh ping lebih cepat dari ini"),
-        ("P95", ms(d.p95), "95% ping lebih cepat dari ini. Jauh di atas median berarti sering melonjak"),
-        ("Jitter", ms(d.jitter), "Rata-rata perubahan antar-ping. Suara dan video butuh angka kecil"),
-        ("Paket hilang", if d.n > 0 { fmt_pct(d.loss()) } else { "-".into() }, "Ping yang tidak dibalas pada rentang ini"),
-        ("Kualitas suara", if d.ok() > 0 { format!("{:.1} / 4,5", d.mos()).replace('.', ",") } else { "-".into() }, "Perkiraan MOS. Di atas 4 terdengar jernih, di bawah 3 mengganggu"),
+        (t!("Now", "Sekarang"), live.map_or("-".into(), fmt_ms), t!("Latest ping reply", "Balasan ping terakhir")),
+        ("Median", ms(d.p50), t!("Middle value: half of the pings are faster than this", "Nilai tengah: separuh ping lebih cepat dari ini")),
+        ("P95", ms(d.p95), t!("95% of pings are faster than this. Far above the median means frequent spikes", "95% ping lebih cepat dari ini. Jauh di atas median berarti sering melonjak")),
+        ("Jitter", ms(d.jitter), t!("Average change between pings. Voice and video need a low number", "Rata-rata perubahan antar-ping. Suara dan video butuh angka kecil")),
+        (t!("Packet loss", "Paket hilang"), if d.n > 0 { fmt_pct(d.loss()) } else { "-".into() }, t!("Pings without a reply in this range", "Ping yang tidak dibalas pada rentang ini")),
+        (t!("Voice quality", "Kualitas suara"), if d.ok() > 0 { num(format!("{:.1} / 4.5", d.mos())) } else { "-".into() }, t!("Estimated MOS. Above 4 sounds clear, below 3 is annoying", "Perkiraan MOS. Di atas 4 terdengar jernih, di bawah 3 mengganggu")),
     ];
     let (gap, n) = (10.0, t.len() as f32 + 2.25);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 72.0), Sense::hover());
@@ -1034,19 +1114,19 @@ fn tiles(ui: &mut Ui, p: &Pal, s: &Snapshot, live: Option<f32>) {
         fit(&q, o + vec2(18.0, 0.0), Align2::LEFT_CENTER, name, font(12.5), p.ink, half - 34.0);
     }
     ui.interact(b, ui.scope_id().with("suit"), Sense::hover())
-        .on_hover_text("Perkiraan kelayakan koneksi ini: centang = lancar, segitiga = kadang terganggu, silang = terganggu");
+        .on_hover_text(t!("How well this connection should work: check = smooth, triangle = occasional trouble, cross = trouble", "Perkiraan kelayakan koneksi ini: centang = lancar, segitiga = kadang terganggu, silang = terganggu"));
 }
 
 fn welcome(ui: &mut Ui, p: &Pal, app: &mut App) {
     ui.add_space(ui.available_height() * 0.28);
     ui.vertical_centered(|ui| {
-        ui.label(RichText::new("Apa yang ingin Anda pantau?").font(bold(24.0)).color(p.ink));
-        ui.label(RichText::new("Ketik alamat di kiri atas, atau mulai dari salah satu ini.").color(p.ink2).size(14.5));
+        ui.label(RichText::new(t!("What do you want to monitor?", "Apa yang ingin Anda pantau?")).font(bold(24.0)).color(p.ink));
+        ui.label(RichText::new(t!("Type an address at the top left, or start with one of these.", "Ketik alamat di kiri atas, atau mulai dari salah satu ini.")).color(p.ink2).size(14.5));
         ui.add_space(12.0);
         let gw = app.core().shared.link.read().gateway;
         let mut opts = vec![("Internet (1.1.1.1)".to_string(), "1.1.1.1".to_string()), ("Google (google.com)".into(), "google.com".into())];
         if let Some(g) = gw {
-            opts.insert(0, (format!("Router Anda ({g})"), g.to_string()));
+            opts.insert(0, (tf!("Your router ({g})", "Router Anda ({g})"), g.to_string()));
         }
         for (s, h) in opts {
             if ui.add_sized([260.0, 34.0], Button::new(s)).clicked() {
@@ -1062,8 +1142,8 @@ impl eframe::App for App {
     fn logic(&mut self, _ctx: &egui::Context, _: &mut eframe::Frame) {
         for r in self.saved.try_iter() {
             self.toast = Some(match r {
-                Ok(f) => ("Gambar tersimpan".into(), Some(f), Instant::now()),
-                Err(e) => (format!("Gagal menyimpan gambar: {e}"), None, Instant::now()),
+                Ok(f) => (t!("Picture saved", "Gambar tersimpan").into(), Some(f), Instant::now()),
+                Err(e) => (tf!("Could not save the picture: {e}", "Gagal menyimpan gambar: {e}"), None, Instant::now()),
             });
         }
     }
@@ -1086,7 +1166,7 @@ impl App {
         egui::CentralPanel::default().frame(Frame::new().fill(p.page).inner_margin(Margin { left: 8, right: 14, top: 12, bottom: 0 })).show(ui, |ui| {
             let err = self.core().shared.store_error.read().clone();
             if let Some(e) = err {
-                ui.label(RichText::new(format!("Riwayat tidak bisa disimpan: {e}")).color(p.bad));
+                ui.label(RichText::new(tf!("Cannot save the history: {e}", "Riwayat tidak bisa disimpan: {e}")).color(p.bad));
             }
             self.body(ui, p);
         });
@@ -1142,7 +1222,15 @@ mod tests {
     }
 
     impl Rig {
+        /// Aplikasi yang bahasanya sudah dipilih.
         fn new(name: &str) -> Rig {
+            let mut r = Rig::first_launch(name);
+            r.app.set_lang(crate::lang::get());
+            r.frame(vec![]);
+            r.frame(vec![]);
+            r
+        }
+        fn first_launch(name: &str) -> Rig {
             let dir = std::env::temp_dir().join(format!("netlens-uji-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             let core = Core::start(dir, Box::new(|_| {})).unwrap();
@@ -1219,7 +1307,7 @@ mod tests {
             for i in 0..3000 {
                 t.dest.push(now - (3000 - i) * 1000, if (2000..2030).contains(&i) { LOST } else { 7000 });
             }
-            t.push_event(Event { t: now - 1_000_000, end: Some(now - 970_000), kind: EventKind::Outage, detail: "uji putus".into() });
+            t.push_event(Event { t: now - 1_000_000, end: Some(now - 970_000), kind: EventKind::Outage, detail: crate::model::Detail::Text("uji putus".into()) });
         }
         r.click("1 jam");
         assert_eq!(r.app.range, 60 * MINUTE);
@@ -1302,5 +1390,90 @@ mod tests {
         assert!(s.verdict.detail.contains("hop 2"), "{:?}", s.verdict);
         assert_eq!(sh.probes_sent.load(Ordering::Relaxed), 0);
         core.stop();
+    }
+
+    #[test]
+    fn first_launch_always_asks_and_the_choice_is_kept() {
+        crate::lang::set(Lang::En);
+        // Lokasi hanya menandai saran; bahasanya tidak pernah diganti tanpa ditanya.
+        for (region, hint) in [(None, None), (Some("US"), Some("English (suggested)")), (Some("ID"), Some("Bahasa Indonesia (disarankan)"))] {
+            crate::lang::current::set_region(region);
+            let r = Rig::first_launch("tanya");
+            assert!(r.has("Choose a language") && r.has("What do you want to monitor?"), "{region:?}: {:?}", r.text);
+            let marks: Vec<_> = r.text.iter().map(|t| t.0.as_str()).filter(|t| t.contains("(suggested)") || t.contains("(disarankan)")).collect();
+            assert_eq!(marks, Vec::from_iter(hint), "{region:?}");
+            r.close();
+        }
+        let mut r = Rig::first_launch("bahasa");
+        assert!(r.has("Choose a language") && r.has("What do you want to monitor?"), "{:?}", r.text);
+        r.click("Bahasa Indonesia");
+        assert!(!r.has("Choose a language") && r.has("Apa yang ingin Anda pantau?"));
+        let dir = r.app.core().db.parent().unwrap().to_path_buf();
+        r.app.shutdown();
+        // Dibuka lagi: tidak ditanya, pilihannya diingat.
+        crate::lang::set(Lang::En);
+        let core = Core::start(dir, Box::new(|_| {})).unwrap();
+        r.app = App::new(&r.ctx, core, Tray::none(), None);
+        r.frame(vec![]);
+        r.frame(vec![]);
+        assert!(!r.has("Choose a language") && r.has("Apa yang ingin Anda pantau?"));
+        r.close();
+    }
+
+    #[test]
+    fn language_can_be_switched_later() {
+        crate::lang::set(Lang::En);
+        let mut r = Rig::new("ganti");
+        assert!(!r.has("Choose a language") && r.has("What do you want to monitor?"));
+        r.click("EN");
+        r.click("Bahasa Indonesia");
+        assert!(r.has("Apa yang ingin Anda pantau?"));
+        r.app.input = "127.0.0.1".into();
+        r.click(&ico::ADD.to_string());
+        r.click(&ico::GEAR.to_string());
+        r.click("English");
+        r.click("Done");
+        assert!(r.has("Latency to target") && !r.has("Latensi ke target"));
+        r.close();
+    }
+
+    /// Tidak boleh ada teks Indonesia yang tertinggal saat bahasanya Inggris.
+    #[test]
+    fn english_screens_have_no_indonesian_left() {
+        const WORDS: [&str; 22] = [
+            "yang", "dan", "dari", "tidak", "hilang", "latensi", "jaringan", "komputer", "sekarang", "paket", "masalah", "terputus",
+            "simpan", "jeda", "unduh", "unggah", "hari", "jam", "detik", "mnt", "contoh", "saran",
+        ];
+        crate::lang::set(Lang::En);
+        let ctx = egui::Context::default();
+        let mut r = Rig { app: App::new(&ctx, Core::start_demo().unwrap(), Tray::none(), None), ctx, text: vec![], time: 0.0 };
+        r.app.set_lang(Lang::En);
+        let check = |r: &Rig| {
+            for (s, _) in &r.text {
+                let low = s.to_lowercase();
+                let bad = low.split(|c: char| !c.is_alphabetic()).find(|w| WORDS.contains(w));
+                assert!(bad.is_none(), "{bad:?} di {s:?}");
+            }
+        };
+        r.frame(vec![]);
+        r.frame(vec![]);
+        assert!(r.has("Heavy packet loss") && r.has("Route by hop") && r.has("Example ISP"), "{:?}", r.text);
+        check(&r);
+        r.click(&ico::GEAR.to_string());
+        assert!(r.has("Dark theme"));
+        // Nama bahasa memang ditulis dalam bahasanya sendiri.
+        r.text.retain(|t| t.0 != Lang::Id.name());
+        check(&r);
+        r.click("Done");
+        r.click(&ico::DEL.to_string());
+        assert!(r.has("cannot be undone"));
+        check(&r);
+        let sh = r.app.core().shared.clone();
+        let (t, link, now) = (sh.find(1).unwrap(), sh.link.read().clone(), now_ms());
+        let s = snapshot(&sh, &t.read(), &link, now - 60 * MINUTE, now, true, (0, 0));
+        let html = crate::report::html_text(&t.read(), &s, now - 60 * MINUTE, now);
+        r.text = html.split(['<', '>']).map(|x| (x.to_string(), Rect::NOTHING)).collect();
+        check(&r);
+        r.app.shutdown();
     }
 }

@@ -1,6 +1,7 @@
 //! Penjadwal probe: satu thread mengatur semua target, mengirim, menerima, dan mencatat.
 
-use crate::model::{Event, EventKind, Mode, Shared, Target, TargetRef};
+use crate::tf;
+use crate::model::{Detail, Event, EventKind, Mode, Shared, Target, TargetRef};
 use crate::names::Resolved;
 use crate::probe::icmp::IcmpProber;
 use crate::probe::tcp::{self, TcpProbe};
@@ -43,7 +44,7 @@ impl Waker {
 }
 
 pub enum Alert {
-    Down { name: String, detail: String },
+    Down { name: String, detail: Detail },
     Up { name: String, secs: i64 },
 }
 
@@ -107,7 +108,7 @@ pub fn spawn(
         let icmp = match IcmpProber::new() {
             Ok(i) => i,
             Err(e) => {
-                *shared.store_error.write() = Some(format!("ICMP Windows tidak bisa dibuka: {e}"));
+                *shared.store_error.write() = Some(tf!("Cannot open Windows ICMP: {e}", "ICMP Windows tidak bisa dibuka: {e}"));
                 return;
             }
         };
@@ -361,7 +362,7 @@ impl Engine {
                 t: r.tag.sent_ms,
                 end: Some(r.tag.sent_ms),
                 kind: EventKind::Route,
-                detail: format!("Hop {ttl} berpindah dari {old} ke {ip}"),
+                detail: Detail::Route { hop: ttl, from: old.to_string(), to: ip.to_string() },
             };
             let _ = self.store.send(Msg::Event { target: t.id, e: e.clone() });
             t.push_event(e);
@@ -391,11 +392,10 @@ impl Engine {
         }
         let last = t.mid_hops().iter().rposition(|h| h.last_reply_ms >= since);
         let detail = match last {
-            _ if t.send_error.is_some() => "Komputer ini kehilangan sambungan jaringan".to_string(),
-            Some(k) => format!("Jalur hidup sampai hop {} ({}), putus setelahnya", k + 1,
-                t.hops[k].addr.map(|a| a.to_string()).unwrap_or_default()),
-            None if t.mid_hops().is_empty() => "Target satu jaringan, tidak menjawab".to_string(),
-            None => "Router terdekat pun tidak menjawab: masalah di jaringan lokal".to_string(),
+            _ if t.send_error.is_some() => Detail::LinkLost,
+            Some(k) => Detail::AliveUntil { hop: k + 1, addr: t.hops[k].addr.map(|a| a.to_string()).unwrap_or_default() },
+            None if t.mid_hops().is_empty() => Detail::LanSilent,
+            None => Detail::RouterSilent,
         };
         let e = Event { t: since, end: None, kind: EventKind::Outage, detail: detail.clone() };
         let _ = self.store.send(Msg::Event { target: id, e: e.clone() });
@@ -460,11 +460,7 @@ impl Engine {
                 t: end - 2 * MINUTE,
                 end: None,
                 kind: EventKind::Latency,
-                detail: format!(
-                    "Latensi naik dari {} menjadi {}",
-                    crate::diagnose::fmt_ms(normal as f32 / 1000.0),
-                    crate::diagnose::fmt_ms(b.p50 as f32 / 1000.0)
-                ),
+                detail: Detail::Latency { from_ms: normal as f32 / 1000.0, to_ms: b.p50 as f32 / 1000.0 },
             };
             let _ = self.store.send(Msg::Event { target: id, e: e.clone() });
             t.push_event(e);

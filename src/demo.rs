@@ -4,7 +4,7 @@
 //! Alurnya: sekitar 40 menit lalu ISP kehilangan paket selama 20 menit, lalu pulih.
 
 use crate::link::{Link, LinkKind, LinkSample};
-use crate::model::{Event, EventKind, Mode, Settings, Shared, Target};
+use crate::model::{Detail, Event, EventKind, Mode, Settings, Shared, Target};
 use crate::names::HostInfo;
 use crate::stats::{LOST, MINUTE, now_ms};
 use parking_lot::RwLock;
@@ -19,17 +19,17 @@ type Row = (&'static str, &'static str, u32, &'static str, f32, f32);
 
 const WEB: &[Row] = &[
     ("192.168.1.1", "router.lan", 0, "", 0.8, 24.0),
-    ("203.0.113.1", "gw1.isp.example", 64496, "Contoh ISP", 4.1, 0.0),
-    ("203.0.113.9", "core2.isp.example", 64496, "Contoh ISP", 5.2, 0.0),
-    ("198.51.100.4", "ix3.transit.example", 64497, "Contoh Transit", 9.6, 38.0),
-    ("198.51.100.21", "edge7.transit.example", 64497, "Contoh Transit", 11.4, 0.0),
-    ("192.0.2.10", "www.example.com", 64498, "Contoh Hosting", 12.3, 0.0),
+    ("203.0.113.1", "gw1.isp.example", 64496, "Example ISP", 4.1, 0.0),
+    ("203.0.113.9", "core2.isp.example", 64496, "Example ISP", 5.2, 0.0),
+    ("198.51.100.4", "ix3.transit.example", 64497, "Example Transit", 9.6, 38.0),
+    ("198.51.100.21", "edge7.transit.example", 64497, "Example Transit", 11.4, 0.0),
+    ("192.0.2.10", "www.example.com", 64498, "Example Hosting", 12.3, 0.0),
 ];
 const FILES: &[Row] = &[("192.168.1.10", "fileserver.lan", 0, "", 0.6, 0.0)];
 const VOICE: &[Row] = &[
     ("192.168.1.1", "router.lan", 0, "", 0.8, 24.0),
-    ("203.0.113.1", "gw1.isp.example", 64496, "Contoh ISP", 4.1, 0.0),
-    ("192.0.2.77", "voice.example.net", 64499, "Contoh Telepon", 18.7, 0.0),
+    ("203.0.113.1", "gw1.isp.example", 64496, "Example ISP", 4.1, 0.0),
+    ("192.0.2.77", "voice.example.net", 64499, "Example Telecom", 18.7, 0.0),
 ];
 
 /// Pembangkit angka acak kecil supaya demo selalu tampil sama.
@@ -102,13 +102,13 @@ pub fn start(shared: Arc<Shared>) -> std::io::Result<std::thread::JoinHandle<()>
                 t: now - 9 * 60 * MINUTE,
                 end: Some(now - 9 * 60 * MINUTE),
                 kind: EventKind::Route,
-                detail: "Hop 5 berpindah dari 198.51.100.20 ke 198.51.100.21".into(),
+                detail: Detail::Route { hop: 5, from: "198.51.100.20".into(), to: "198.51.100.21".into() },
             });
             t.push_event(Event {
                 t: now - 52 * MINUTE,
                 end: Some(now - 52 * MINUTE),
                 kind: EventKind::Route,
-                detail: "Hop 3 berpindah dari 203.0.113.8 ke 203.0.113.9".into(),
+                detail: Detail::Route { hop: 3, from: "203.0.113.8".into(), to: "203.0.113.9".into() },
             });
         }
         list.push(Arc::new(RwLock::new(t)));

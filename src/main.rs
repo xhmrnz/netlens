@@ -3,6 +3,7 @@
 mod demo;
 mod diagnose;
 mod engine;
+mod lang;
 mod link;
 mod model;
 mod names;
@@ -46,11 +47,14 @@ impl Core {
     }
 
     fn launch(dir: PathBuf, alert: Box<dyn Fn(engine::Alert) + Send>, demo: bool) -> Result<Core, String> {
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Folder data {} tidak bisa dibuat: {e}", dir.display()))?;
+        std::fs::create_dir_all(&dir).map_err(|e| tf!("Cannot create the data folder {}: {e}", "Folder data {} tidak bisa dibuat: {e}", dir.display()))?;
         let db = dir.join("netlens.db");
-        let conn = store::open(&db).map_err(|e| format!("Database {} tidak bisa dibuka: {e}", db.display()))?;
+        let conn = store::open(&db).map_err(|e| tf!("Cannot open the database {}: {e}", "Database {} tidak bisa dibuka: {e}", db.display()))?;
         let settings = store::load_settings(&conn);
-        let targets = store::load_targets(&conn).map_err(|e| format!("Riwayat tidak bisa dibaca: {e}"))?;
+        if let Some(l) = settings.lang {
+            lang::set(l);
+        }
+        let targets = store::load_targets(&conn).map_err(|e| tf!("Cannot read the history: {e}", "Riwayat tidak bisa dibaca: {e}"))?;
 
         let waker = Waker::new();
         let (res_tx, res_rx) = channel();
@@ -133,7 +137,7 @@ fn data_dir(args: &[String]) -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("NetLens")
 }
 
-/// `netlens --cek host[:port] [detik] [--laporan file.html]`: ukur sebentar tanpa jendela.
+/// `netlens --check host[:port] [detik] [--report file.html]`: ukur sebentar tanpa jendela.
 fn check(core: Core, host: &str, secs: u64, report: Option<String>) {
     let (h, mode) = parse_target(host);
     let known = core.shared.targets.read().iter().find(|t| t.read().host == h).map(|t| t.read().id);
@@ -151,7 +155,7 @@ fn check(core: Core, host: &str, secs: u64, report: Option<String>) {
     for (k, h) in s.hops.iter().enumerate() {
         line((k + 1).to_string(), h.addr.map(|a| a.to_string()).unwrap_or("-".into()), &h.info, &h.stats);
     }
-    line("AKHIR".into(), t.addr.map(|a| a.to_string()).unwrap_or("-".into()), &s.input.dest_info, &s.dest);
+    line("DEST".into(), t.addr.map(|a| a.to_string()).unwrap_or("-".into()), &s.input.dest_info, &s.dest);
     println!("[{:?}] {} | {}", s.verdict.level, s.verdict.headline, s.verdict.detail);
     for (k, n) in s.verdict.notes.iter().enumerate() {
         if *n != diagnose::Note::None {
@@ -164,8 +168,8 @@ fn check(core: Core, host: &str, secs: u64, report: Option<String>) {
         let from = now - core.shared.settings.read().range_ms;
         let s = view::snapshot(&core.shared, &t, &link, from, now, true, (0, 0));
         match std::fs::write(&f, report::html_text(&t, &s, from, now)) {
-            Ok(()) => println!("laporan: {f}"),
-            Err(e) => println!("laporan gagal: {e}"),
+            Ok(()) => println!("report: {f}"),
+            Err(e) => println!("report failed: {e}"),
         }
     }
     drop(t);
@@ -214,17 +218,17 @@ fn icon() -> egui::IconData {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |k: &str, n: usize| args.iter().position(|a| a == k).and_then(|i| args.get(i + n)).cloned();
-    if args.iter().any(|a| a == "--cek") {
+    if args.iter().any(|a| a == "--check") {
         let core = Core::start(data_dir(&args), Box::new(|_| {})).expect("mulai");
-        check(core, &arg("--cek", 1).unwrap_or("1.1.1.1".into()), arg("--cek", 2).and_then(|s| s.parse().ok()).unwrap_or(10), arg("--laporan", 1));
+        check(core, &arg("--check", 1).unwrap_or("1.1.1.1".into()), arg("--check", 2).and_then(|s| s.parse().ok()).unwrap_or(10), arg("--report", 1));
         return;
     }
-    let shot = arg("--potret", 1).map(|f| {
-        let num = |n| arg("--potret", n).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
+    let shot = arg("--shot", 1).map(|f| {
+        let num = |n| arg("--shot", n).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
         ui::Shot::new(f.into(), num(2) as u64, num(3))
     });
     // Folder data khusus dipakai pengujian dan boleh berjalan berdampingan.
-    let hidden = args.iter().any(|a| a == "--tersembunyi") || shot.is_some();
+    let hidden = args.iter().any(|a| a == "--hidden") || shot.is_some();
     let demo = args.iter().any(|a| a == "--demo");
     if !demo && arg("--data", 1).is_none() && already_running() {
         notify::focus_main();
@@ -243,7 +247,17 @@ fn main() {
         Err(e) => return error_box(&e),
     };
     *quiet.write() = Some(core.shared.clone());
-    if demo && args.iter().any(|a| a == "--terang") {
+    // `--lang en|id`; nilai lain (mis. `ask`) menampilkan pilihan bahasa.
+    if let Some(s) = arg("--lang", 1) {
+        let l = lang::Lang::parse(&s);
+        core.shared.settings.write().lang = l;
+        lang::set(l.unwrap_or_default());
+    } else if shot.is_some() {
+        // Potret otomatis tidak bisa menjawab pertanyaan bahasa.
+        core.shared.settings.write().lang.get_or_insert_default();
+    }
+    tray.relabel();
+    if demo && args.iter().any(|a| a == "--light") {
         core.shared.settings.write().dark = false;
     }
     if let Some(h) = arg("--target", 1) {
@@ -264,7 +278,7 @@ fn main() {
     let opts = eframe::NativeOptions { viewport: vp, centered: false, multisampling: 0, ..Default::default() };
     let r = eframe::run_native(notify::TITLE, opts, Box::new(move |cc| Ok(Box::new(ui::App::new(&cc.egui_ctx, core, tray, shot)))));
     if let Err(e) = r {
-        error_box(&format!("Tampilan tidak bisa dibuka: {e}"));
+        error_box(&tf!("Cannot open the window: {e}", "Tampilan tidak bisa dibuka: {e}"));
     }
 }
 

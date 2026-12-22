@@ -5,7 +5,9 @@
 //! padahal trafik yang lewat tidak terganggu. Karena itu setiap hop dinilai dengan nilai
 //! terkecil dari hop itu sampai target ("nilai efektif"), bukan angka mentahnya.
 
+use crate::lang::num;
 use crate::model::Mode;
+use crate::{t, tf};
 use crate::names::{HostInfo, is_public};
 use crate::stats::Stats;
 use std::net::IpAddr;
@@ -51,7 +53,7 @@ pub struct Input {
     pub ever_replied: bool,
     pub intercepted: bool,
     pub paused: bool,
-    pub resolve_error: Option<String>,
+    pub resolve_error: Option<crate::names::NoAddress>,
     /// Korelasi latensi dengan trafik komputer ini (-1..1) dan puncak trafiknya (Mbps).
     pub load: Option<(f32, f32)>,
     /// Target lain yang dipantau pada saat yang sama: (yang juga bermasalah, total).
@@ -93,12 +95,12 @@ struct Eff {
 
 pub fn fmt_ms(v: f32) -> String {
     let s = if v < 10.0 { format!("{v:.1}") } else { format!("{v:.0}") };
-    format!("{} ms", s.replace('.', ","))
+    format!("{} ms", num(s))
 }
 
 pub fn fmt_pct(v: f32) -> String {
     let s = if v == 0.0 || v >= 10.0 { format!("{v:.0}") } else { format!("{v:.1}") };
-    format!("{}%", s.replace('.', ","))
+    format!("{}%", num(s))
 }
 
 pub fn segments(i: &Input) -> Vec<Seg> {
@@ -133,8 +135,8 @@ fn seg_label(seg: Seg, i: &Input, segs: &[Seg]) -> String {
         i.hops.iter().zip(segs).filter(|(_, x)| **x == s).find_map(|(h, _)| h.info.org.clone())
     };
     match seg {
-        Seg::Local => "Jaringan lokal".into(),
-        Seg::Isp => org(seg).unwrap_or_else(|| "Penyedia internet".into()),
+        Seg::Local => t!("Local network", "Jaringan lokal").into(),
+        Seg::Isp => org(seg).unwrap_or_else(|| t!("Internet provider", "Penyedia internet").into()),
         Seg::Transit => org(seg).unwrap_or_else(|| "Internet".into()),
         Seg::Target => i.dest_info.org.clone().unwrap_or_else(|| "Target".into()),
     }
@@ -142,10 +144,10 @@ fn seg_label(seg: Seg, i: &Input, segs: &[Seg]) -> String {
 
 fn seg_place(seg: Seg) -> &'static str {
     match seg {
-        Seg::Local => "di jaringan lokal",
-        Seg::Isp => "di penyedia internet (ISP)",
-        Seg::Transit => "di jalur internet antar-penyedia",
-        Seg::Target => "di sisi target",
+        Seg::Local => t!("in the local network", "di jaringan lokal"),
+        Seg::Isp => t!("at the internet provider (ISP)", "di penyedia internet (ISP)"),
+        Seg::Transit => t!("on the internet path between providers", "di jalur internet antar-penyedia"),
+        Seg::Target => t!("on the target's side", "di sisi target"),
     }
 }
 
@@ -154,20 +156,20 @@ fn seg_advice(seg: Seg, i: &Input) -> Vec<String> {
     match seg {
         Seg::Local => {
             if i.wifi_dbm.is_some() {
-                v.push("Coba dekatkan ke titik Wi-Fi atau pakai kabel LAN, lalu bandingkan.".into());
+                v.push(t!("Move closer to the Wi-Fi access point or use a LAN cable, then compare.", "Coba dekatkan ke titik Wi-Fi atau pakai kabel LAN, lalu bandingkan.").into());
             } else {
-                v.push("Periksa kabel LAN, port switch, dan router/firewall di lokasi ini.".into());
+                v.push(t!("Check the LAN cable, the switch port, and the router or firewall at this site.", "Periksa kabel LAN, port switch, dan router/firewall di lokasi ini.").into());
             }
-            v.push("Bila banyak orang mengalaminya, periksa beban router atau switch utama.".into());
+            v.push(t!("If many people are affected, check the load on the main router or switch.", "Bila banyak orang mengalaminya, periksa beban router atau switch utama.").into());
         }
         Seg::Isp => {
-            v.push("Simpan laporan lalu kirim ke penyedia internet Anda sebagai bukti.".into());
+            v.push(t!("Save the report and send it to your internet provider as evidence.", "Simpan laporan lalu kirim ke penyedia internet Anda sebagai bukti.").into());
         }
         Seg::Transit => {
-            v.push("Masalah di luar kendali Anda. Laporkan ke ISP; mereka bisa mengalihkan rute.".into());
+            v.push(t!("This is outside your control. Report it to your ISP; they may be able to change the route.", "Masalah di luar kendali Anda. Laporkan ke ISP; mereka bisa mengalihkan rute.").into());
         }
         Seg::Target => {
-            v.push("Hubungi pengelola server target, atau cek beban dan jaringan server itu.".into());
+            v.push(t!("Contact whoever runs the target server, or check its load and network.", "Hubungi pengelola server target, atau cek beban dan jaringan server itu.").into());
         }
     }
     v
@@ -217,13 +219,13 @@ pub fn run(i: &Input) -> Verdict {
             continue;
         }
         v.notes[k] = match &eff[k] {
-            _ if s.ok() == 0 => Note::Harmless("Router ini memang tidak menjawab ping. Trafik tetap lewat.".into()),
-            Some(e) if s.loss() > e.loss + 5.0 && s.lost >= 2 => Note::Harmless(format!(
-                "Loss {} di sini hanya pembatasan balasan ping. Paket ke target tetap lolos.",
+            _ if s.ok() == 0 => Note::Harmless(t!("This router simply does not answer pings. Traffic still passes.", "Router ini memang tidak menjawab ping. Trafik tetap lewat.").into()),
+            Some(e) if s.loss() > e.loss + 5.0 && s.lost >= 2 => Note::Harmless(tf!(
+                "The {} loss here is only this router limiting its ping replies. Packets to the target still get through.", "Loss {} di sini hanya pembatasan balasan ping. Paket ke target tetap lolos.",
                 fmt_pct(s.loss())
             )),
             Some(e) if s.p50 > e.p50 + 10.0 => {
-                Note::Harmless("Router ini lambat membalas ping, tetapi tidak memperlambat trafik.".into())
+                Note::Harmless(t!("This router is slow to answer pings, but it does not slow down traffic.", "Router ini lambat membalas ping, tetapi tidak memperlambat trafik.").into())
             }
             _ => Note::None,
         };
@@ -269,26 +271,28 @@ fn conclude(i: &Input, eff: &[Option<Eff>], hop_seg: &[Seg], v: &mut Verdict) {
     };
 
     if let Some(e) = &i.resolve_error {
-        return set(v, Level::Critical, "Alamat target tidak ditemukan", format!("{e}."), vec![
-            "Periksa ejaan alamatnya, atau coba pakai alamat IP langsung.".into(),
+        return set(v, Level::Critical, t!("Target address not found", "Alamat target tidak ditemukan"), format!("{e}."), vec![
+            t!("Check the spelling, or try the IP address instead.", "Periksa ejaan alamatnya, atau coba pakai alamat IP langsung.").into(),
         ]);
     }
     if !i.link_up && d.ok() == 0 {
-        return set(v, Level::Critical, "Komputer ini tidak terhubung ke jaringan",
-            "Tidak ada adapter jaringan yang punya jalur keluar.".into(),
-            vec!["Periksa kabel LAN atau sambungan Wi-Fi.".into()]);
+        return set(v, Level::Critical, t!("This PC is not connected to a network", "Komputer ini tidak terhubung ke jaringan"),
+            t!("No network adapter has a way out.", "Tidak ada adapter jaringan yang punya jalur keluar.").into(),
+            vec![t!("Check the LAN cable or the Wi-Fi connection.", "Periksa kabel LAN atau sambungan Wi-Fi.").into()]);
     }
     if i.paused && d.n == 0 {
-        return set(v, Level::Unknown, "Pemantauan dijeda", "Tidak ada data pada rentang waktu ini.".into(), vec![]);
+        return set(v, Level::Unknown, t!("Monitoring is paused", "Pemantauan dijeda"), t!("There is no data in this time range.", "Tidak ada data pada rentang waktu ini.").into(), vec![]);
     }
     if d.n < 3 {
-        return set(v, Level::Unknown, "Mengumpulkan data", "Hasil pertama muncul dalam beberapa detik.".into(), vec![]);
+        return set(v, Level::Unknown, t!("Collecting data", "Mengumpulkan data"), t!("The first results appear in a few seconds.", "Hasil pertama muncul dalam beberapa detik.").into(), vec![]);
     }
     if i.intercepted {
-        return set(v, Level::Warning, "Angka TCP ini bukan dari target",
-            "Koneksi dijawab oleh perantara di jalur (firewall, proxy, atau antivirus), bukan oleh target. \
-             Latensi yang tampil hanya sampai perantara itu.".into(),
-            vec!["Pakai mode Ping untuk mengukur jarak sebenarnya ke target.".into()]);
+        return set(v, Level::Warning, t!("These TCP numbers are not from the target", "Angka TCP ini bukan dari target"),
+            t!("Something on the path (a firewall, proxy, or antivirus) answers the connection, not the target. \
+                The latency shown only reaches that device.",
+                "Koneksi dijawab oleh perantara di jalur (firewall, proxy, atau antivirus), bukan oleh target. \
+                Latensi yang tampil hanya sampai perantara itu.").into(),
+            vec![t!("Use Ping mode to measure the real distance to the target.", "Pakai mode Ping untuk mengukur jarak sebenarnya ke target.").into()]);
     }
 
     // Target sama sekali tidak menjawab.
@@ -296,14 +300,14 @@ fn conclude(i: &Input, eff: &[Option<Eff>], hop_seg: &[Seg], v: &mut Verdict) {
         let last = i.hops.iter().rposition(|h| h.stats.ok() > 0);
         if !i.ever_replied && (last.is_some() || direct) {
             let tcp = matches!(i.mode, Some(Mode::Tcp(_)));
-            let what = if tcp { "port TCP ini" } else { "ping" };
+            let what = if tcp { t!("on this TCP port", "port TCP ini") } else { t!("a ping", "ping") };
             let path = match last {
-                Some(k) => format!("Jalur menuju target hidup sampai hop {}, tetapi target", k + 1),
-                None => "Target".to_string(),
+                Some(k) => tf!("The path works up to hop {}, but the target", "Jalur menuju target hidup sampai hop {}, tetapi target", k + 1),
+                None => t!("The target", "Target").to_string(),
             };
-            return set(v, Level::Warning, "Target tidak menjawab",
-                format!("{path} belum pernah menjawab {what}. Mungkin memang diblokir, alamatnya salah, atau servernya mati."),
-                vec![if tcp { "Coba port lain atau mode Ping." } else { "Coba ganti ke mode TCP, misalnya port 443." }.into()]);
+            return set(v, Level::Warning, t!("The target does not answer", "Target tidak menjawab"),
+                tf!("{path} has never answered {what}. It may be blocked, the address may be wrong, or the server may be off.", "{path} belum pernah menjawab {what}. Mungkin memang diblokir, alamatnya salah, atau servernya mati."),
+                vec![if tcp { t!("Try another port or Ping mode.", "Coba port lain atau mode Ping.") } else { t!("Try TCP mode, for example port 443.", "Coba ganti ke mode TCP, misalnya port 443.") }.into()]);
         }
         for s in &mut v.segs {
             s.level = if s.responding { Level::Good } else { Level::Critical };
@@ -311,20 +315,20 @@ fn conclude(i: &Input, eff: &[Option<Eff>], hop_seg: &[Seg], v: &mut Verdict) {
         let (text, seg) = match last {
             Some(k) => {
                 let next = hop_seg.get(k + 1).copied().unwrap_or(Seg::Target);
-                (format!("Jalur masih hidup sampai hop {}, setelah itu terputus {}.", k + 1, seg_place(next)), next)
+                (tf!("The path works up to hop {}, then breaks {}.", "Jalur masih hidup sampai hop {}, setelah itu terputus {}.", k + 1, seg_place(next)), next)
             }
-            None if direct => ("Target ada di jaringan yang sama tetapi tidak menjawab.".into(), Seg::Target),
-            None => ("Tidak ada satu pun perangkat di jalur yang menjawab, termasuk router terdekat.".into(), Seg::Local),
+            None if direct => (t!("The target is on the same network but does not answer.", "Target ada di jaringan yang sama tetapi tidak menjawab.").into(), Seg::Target),
+            None => (t!("No device on the path answers, not even the nearest router.", "Tidak ada satu pun perangkat di jalur yang menjawab, termasuk router terdekat.").into(), Seg::Local),
         };
-        return set(v, Level::Critical, "Koneksi ke target terputus", text, seg_advice(seg, i));
+        return set(v, Level::Critical, t!("Connection to the target is down", "Koneksi ke target terputus"), text, seg_advice(seg, i));
     }
     if i.losing_now >= 3 {
         let last = i.hops.iter().rposition(|h| h.stats.ok() > 0);
         v.segs.last_mut().unwrap().level = Level::Critical;
-        return set(v, Level::Critical, "Target baru saja berhenti menjawab",
-            format!("{} ping terakhir tidak dibalas.{}", i.losing_now,
-                if last.is_none() && !direct { " Router terdekat juga tidak menjawab." } else { "" }),
-            vec!["Tunggu sebentar; lokasi putusnya dicatat di daftar kejadian.".into()]);
+        return set(v, Level::Critical, t!("The target just stopped answering", "Target baru saja berhenti menjawab"),
+            tf!("The last {} pings got no reply.{}", "{} ping terakhir tidak dibalas.{}", i.losing_now,
+                if last.is_none() && !direct { t!(" The nearest router is not answering either.", " Router terdekat juga tidak menjawab.") } else { "" }),
+            vec![t!("Wait a moment; the location of the break is recorded in the event list.", "Tunggu sebentar; lokasi putusnya dicatat di daftar kejadian.").into()]);
     }
 
     // Loss yang benar-benar sampai ke target.
@@ -347,34 +351,34 @@ fn conclude(i: &Input, eff: &[Option<Eff>], hop_seg: &[Seg], v: &mut Verdict) {
         let reaches = |k: usize| eff[k].as_ref().is_some_and(|e| e.loss >= loss * 0.5);
         let origin = (0..eff.len()).find(|&k| reaches(k) && !unclear(k));
         let skipped = (0..origin.unwrap_or(eff.len())).rfind(|&k| reaches(k));
-        let seg = blame(v, hop_seg, origin, lvl, format!("Loss mulai di sini dan berlanjut sampai target ({}).", fmt_pct(loss)));
-        let head = if lvl == Level::Warning { "Ada sedikit paket hilang" } else { "Banyak paket hilang" };
+        let seg = blame(v, hop_seg, origin, lvl, tf!("Loss starts here and continues to the target ({}).", "Loss mulai di sini dan berlanjut sampai target ({}).", fmt_pct(loss)));
+        let head = if lvl == Level::Warning { t!("Some packet loss", "Ada sedikit paket hilang") } else { t!("Heavy packet loss", "Banyak paket hilang") };
         let (place, mut advice) = if direct {
             match i.peers {
                 (b, n) if n > 0 && b == n => (
-                    "Semua target lain juga kehilangan paket, jadi penyebabnya ada di sisi komputer ini.".to_string(),
+                    t!("All other targets are losing packets too, so the cause is on this PC's side.", "Semua target lain juga kehilangan paket, jadi penyebabnya ada di sisi komputer ini.").to_string(),
                     seg_advice(Seg::Local, i),
                 ),
                 (0, n) if n > 0 => (
-                    "Target lain normal, jadi penyebabnya ada di server ini atau jaringan di dekatnya.".to_string(),
-                    vec!["Periksa beban server, kabel, dan port switch server itu.".into()],
+                    t!("Other targets are fine, so the cause is this server or the network near it.", "Target lain normal, jadi penyebabnya ada di server ini atau jaringan di dekatnya.").to_string(),
+                    vec![t!("Check that server's load, cable, and switch port.", "Periksa beban server, kabel, dan port switch server itu.").into()],
                 ),
                 _ => (
-                    "Target satu jaringan dengan komputer ini, jadi penyebabnya kabel, switch, Wi-Fi, atau server itu.".to_string(),
-                    vec!["Tambahkan target lain di jaringan yang sama untuk memastikan sisi mana yang bermasalah.".into()],
+                    t!("The target is on the same network as this PC, so the cause is the cable, the switch, the Wi-Fi, or that server.", "Target satu jaringan dengan komputer ini, jadi penyebabnya kabel, switch, Wi-Fi, atau server itu.").to_string(),
+                    vec![t!("Add another target on the same network to find out which side is at fault.", "Tambahkan target lain di jaringan yang sama untuk memastikan sisi mana yang bermasalah.").into()],
                 ),
             }
         } else {
-            let at = origin.map_or("tepat di target".to_string(), |k| format!("mulai hop {}", k + 1));
+            let at = origin.map_or(t!("right at the target", "tepat di target").to_string(), |k| tf!("starting at hop {}", "mulai hop {}", k + 1));
             let hedge = skipped.map_or(String::new(), |k| {
-                format!(" Hop {} membatasi balasan ping, jadi tidak ikut dijadikan bukti.", k + 1)
+                tf!(" Hop {} limits its ping replies, so it is not used as evidence.", " Hop {} membatasi balasan ping, jadi tidak ikut dijadikan bukti.", k + 1)
             });
-            (format!("Masalahnya {}, {at}.{hedge}", seg_place(seg)), seg_advice(seg, i))
+            (tf!("The problem is {}, {at}.{hedge}", "Masalahnya {}, {at}.{hedge}", seg_place(seg)), seg_advice(seg, i))
         };
         if seg == Seg::Local && i.wifi_dbm.is_some_and(|s| s < -70) {
-            advice.insert(0, format!("Sinyal Wi-Fi lemah ({} dBm). Ini penyebab yang paling mungkin.", i.wifi_dbm.unwrap_or(0)));
+            advice.insert(0, tf!("The Wi-Fi signal is weak ({} dBm). This is the most likely cause.", "Sinyal Wi-Fi lemah ({} dBm). Ini penyebab yang paling mungkin.", i.wifi_dbm.unwrap_or(0)));
         }
-        return set(v, lvl, head, format!("{} dari {} ping hilang ({}). {place}", d.lost, d.n, fmt_pct(loss)), advice);
+        return set(v, lvl, head, tf!("{} of {} pings lost ({}). {place}", "{} dari {} ping hilang ({}). {place}", d.lost, d.n, fmt_pct(loss)), advice);
     }
 
     // Latensi naik dibanding kondisi terbaiknya sendiri.
@@ -399,40 +403,40 @@ fn conclude(i: &Input, eff: &[Option<Eff>], hop_seg: &[Seg], v: &mut Verdict) {
                 break;
             }
         }
-        let seg = blame(v, hop_seg, origin, lvl, "Kenaikan latensi mulai terlihat di sini.".into());
-        let head = if slow { "Koneksi sedang lambat" } else { "Latensi tidak stabil" };
+        let seg = blame(v, hop_seg, origin, lvl, t!("The rise in latency first shows here.", "Kenaikan latensi mulai terlihat di sini.").into());
+        let head = if slow { t!("The connection is slow", "Koneksi sedang lambat") } else { t!("Latency is unstable", "Latensi tidak stabil") };
         let what = if slow {
-            format!("Latensi biasanya bisa {}, sekarang {}.", fmt_ms(d.min), fmt_ms(d.p50))
+            tf!("Latency can be as low as {}, but is now {}.", "Latensi biasanya bisa {}, sekarang {}.", fmt_ms(d.min), fmt_ms(d.p50))
         } else {
-            format!("Umumnya {}, tetapi sering melonjak sampai {}.", fmt_ms(d.p50), fmt_ms(d.p95))
+            tf!("Usually {}, but it often spikes to {}.", "Umumnya {}, tetapi sering melonjak sampai {}.", fmt_ms(d.p50), fmt_ms(d.p95))
         };
         if let Some((c, mbps)) = i.load
             && c > 0.5
             && mbps > 1.0
         {
             return set(v, lvl, head,
-                format!("{what} Lonjakannya terjadi bersamaan dengan trafik komputer ini (puncak {mbps:.0} Mbps)."),
-                vec!["Koneksi sedang penuh dipakai. Jeda unduhan, unggahan, atau sinkronisasi cloud lalu lihat hasilnya.".into()]);
+                tf!("{what} The rise happens together with this PC's own traffic (peak {mbps:.0} Mbps).", "{what} Lonjakannya terjadi bersamaan dengan trafik komputer ini (puncak {mbps:.0} Mbps)."),
+                vec![t!("The connection is fully used. Pause downloads, uploads, or cloud sync and see if it helps.", "Koneksi sedang penuh dipakai. Jeda unduhan, unggahan, atau sinkronisasi cloud lalu lihat hasilnya.").into()]);
         }
-        let place = if direct { String::new() } else { format!(" Sumbernya {}.", seg_place(seg)) };
+        let place = if direct { String::new() } else { tf!(" The source is {}.", " Sumbernya {}.", seg_place(seg)) };
         return set(v, lvl, head, format!("{what}{place}"), seg_advice(seg, i));
     }
 
     if d.p50 > 200.0 {
-        return set(v, Level::Warning, "Stabil, tetapi jauh",
-            format!("Latensi {} dan tidak berubah-ubah. Ini biasanya karena jarak ke server, bukan gangguan.", fmt_ms(d.p50)),
-            vec!["Pilih server yang lebih dekat bila ada.".into()]);
+        return set(v, Level::Warning, t!("Stable, but far away", "Stabil, tetapi jauh"),
+            tf!("Latency is {} and steady. This is usually due to the distance to the server, not a fault.", "Latensi {} dan tidak berubah-ubah. Ini biasanya karena jarak ke server, bukan gangguan.", fmt_ms(d.p50)),
+            vec![t!("Choose a closer server if there is one.", "Pilih server yang lebih dekat bila ada.").into()]);
     }
     let noisy = v.notes.iter().any(|n| matches!(n, Note::Harmless(_)));
     let mut t = if d.lost == 0 {
-        format!("Tidak ada paket hilang dari {} ping, latensi {}.", d.n, fmt_ms(d.p50))
+        tf!("No loss in {} pings, latency {}.", "Tidak ada paket hilang dari {} ping, latensi {}.", d.n, fmt_ms(d.p50))
     } else {
-        format!("{} dari {} ping hilang, belum cukup untuk disebut gangguan. Latensi {}.", d.lost, d.n, fmt_ms(d.p50))
+        tf!("{} of {} pings lost, not enough to call it a problem. Latency {}.", "{} dari {} ping hilang, belum cukup untuk disebut gangguan. Latensi {}.", d.lost, d.n, fmt_ms(d.p50))
     };
     if noisy {
-        t.push_str(" Angka merah di hop tengah bisa diabaikan.");
+        t.push_str(t!(" Loss at the middle hops can be ignored.", " Angka merah di hop tengah bisa diabaikan."));
     }
-    set(v, Level::Good, "Koneksi sehat", t, vec![]);
+    set(v, Level::Good, t!("The connection is healthy", "Koneksi sehat"), t, vec![]);
 }
 
 /// Perkiraan kelayakan untuk kegiatan sehari-hari.
@@ -451,9 +455,9 @@ pub fn suitability(s: &Stats) -> [(&'static str, Level); 4] {
         }
     };
     [
-        ("Rapat video", grade([1.0, 3.0], [150.0, 300.0], [30.0, 50.0])),
+        (t!("Video calls", "Rapat video"), grade([1.0, 3.0], [150.0, 300.0], [30.0, 50.0])),
         ("Remote desktop", grade([1.0, 3.0], [100.0, 200.0], [30.0, 60.0])),
-        ("Game online", grade([0.5, 2.0], [60.0, 120.0], [10.0, 25.0])),
+        (t!("Online games", "Game online"), grade([0.5, 2.0], [60.0, 120.0], [10.0, 25.0])),
         ("Streaming", grade([2.0, 5.0], [400.0, 800.0], [100.0, 200.0])),
     ]
 }

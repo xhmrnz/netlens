@@ -18,7 +18,7 @@ A lightweight native network monitor for Windows, written in Rust.
 
 ![NetLens showing packet loss that starts at the ISP](docs/overview.png)
 
-<sub>Demo mode with made-up data. The app's interface is currently in Indonesian; the banner above says "Heavy packet loss: 3.7% of pings lost. The problem is at the ISP, starting at hop 2."</sub>
+<sub>Demo mode with made-up data.</sub>
 
 Most ping tools give you numbers and leave the diagnosis to you. NetLens measures every router between you and a
 target, once per second, and turns the result into an answer: **is there a problem, where is it, when did it happen,
@@ -26,12 +26,14 @@ and what can you do about it.**
 
 ## Highlights
 
-- **A verdict, not just a graph.** The faulty part of the path is named: your PC, the local network, the ISP, transit, or the target.
-- **No false blame.** Routers that merely limit their ping replies are marked "safe to ignore" and are not used as evidence.
-- **Many targets at once**, by ping (ICMP) or TCP port, over IPv4 or IPv6.
-- **History from 5 minutes to 30 days**, with pan, zoom, and click-to-jump on every outage, slowdown, and route change.
-- **Evidence you can send.** Export an HTML report for your ISP, or CSV for a spreadsheet.
-- **Light.** One file of about 8 MB. No installer, administrator rights, or packet driver.
+- **Pinpoint.** Names the part of the path that is failing: your PC, the local network, the ISP, the internet, or the target.
+- **Honest.** Routers that merely limit their ping replies are marked "Safe to ignore", never blamed.
+- **Panoramic.** Watch many targets at once, by ping or TCP port, over IPv4 or IPv6.
+- **Rewind.** Go back up to 30 days. Drag, zoom, or click any outage to jump straight to that moment.
+- **Proof.** Export an HTML report your ISP can read, or CSV for a spreadsheet.
+- **Featherlight.** One 8 MB file using about 36 MB of memory. No installer, admin rights, or packet driver.
+- **Bilingual.** Speaks English and Indonesian. You choose on first launch and can switch at any time.
+- **Private.** No account, no telemetry, no cloud. Your history stays on your PC.
 
 ![Per-hop route table with loss over time](docs/route.png)
 
@@ -47,6 +49,12 @@ There is no prebuilt download yet, so build it once (see [Build](#build)), then:
 
 This opens NetLens with sample data and sends nothing to your network. For real monitoring, start it without `--demo`
 and type an address such as `example.com`, `192.168.1.10`, or `server:443` for TCP.
+
+### Language
+
+On first launch NetLens asks which language you want, English or Indonesian. It uses the region set in Windows only to
+mark a suggestion, and nothing changes until you choose. To switch later, use the **EN / ID** button at the top left or
+the settings. The region is read on your PC only and is never sent anywhere.
 
 ## The core
 
@@ -126,7 +134,7 @@ Product names belong to their owners.
 ## Limitations
 
 - Windows 10 version 2004 or later, and Windows 11. No macOS or Linux version yet.
-- The interface is in Indonesian only. [Translations are welcome](CONTRIBUTING.md).
+- The interface is in English and Indonesian. [More languages are welcome](CONTRIBUTING.md).
 - In TCP mode the target is measured over TCP, but the hops in between are still traced with ICMP.
 - Not yet tested in real use: Wi-Fi signal reading, IPv6 beyond the local machine, and Windows notifications.
 - For ranges over 3 hours, median and P95 are estimated from per-minute summaries.
