@@ -42,6 +42,9 @@ Pakai `build.ps1` untuk exe yang akan dibagikan. `cargo build --release` biasa m
 | `src/names.rs`, `src/link.rs` | Nama perangkat, pemilik jaringan, koneksi komputer ini |
 | `src/store.rs`, `src/report.rs` | Riwayat SQLite, ekspor HTML dan CSV |
 | `src/ui/` | Tampilan dan grafik |
+| `src/ui/panels.rs` | Jendela Setelan, Tentang, dan dialog |
+| `src/about.rs` | Jendela Tentang dan cek pembaruan (membaca `version` di `Cargo.toml` cabang `main`, jadi naikkan setiap rilis) |
+| `src/speed.rs`, `src/http.rs` | Tes kecepatan, dan HTTPS lewat Windows |
 | `src/lang.rs` | Bahasa dan deteksi lokasi |
 | `src/demo.rs` | Data contoh |
 

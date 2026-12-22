@@ -75,7 +75,7 @@ fn traffic(rng: &mut Rng, t: i64) -> LinkSample {
 pub fn start(shared: Arc<Shared>) -> std::io::Result<std::thread::JoinHandle<()>> {
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let now = now_ms();
-    *shared.settings.write() = Settings { notify: false, lookup_owner: false, range_ms: 60 * MINUTE, selected: 1, ..Default::default() };
+    *shared.settings.write() = Settings { notify: false, lookup_owner: false, range_ms: 60 * MINUTE, selected: 1, speed: Some(crate::speed::Outcome::sample(crate::stats::now_ms() - 12 * MINUTE)), ..Default::default() };
     let all = [("example.com", WEB), ("fileserver.lan", FILES), ("voice.example.net", VOICE)];
     let mut list = Vec::new();
     for (k, (name, rows)) in all.iter().enumerate() {

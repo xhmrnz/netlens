@@ -166,11 +166,15 @@ pub struct Settings {
     pub keep_days: u32,
     pub range_ms: i64,
     pub selected: i64,
+    /// Pertanyaan di layar awal sudah dilewati pengguna.
+    pub skip_welcome: bool,
+    /// Hasil tes kecepatan terakhir.
+    pub speed: Option<crate::speed::Outcome>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { lang: None, dark: true, notify: true, lookup_owner: true, keep_days: 90, range_ms: 15 * 60_000, selected: 0 }
+        Settings { lang: None, dark: true, notify: true, lookup_owner: true, keep_days: 90, range_ms: 15 * 60_000, selected: 0, skip_welcome: false, speed: None }
     }
 }
 

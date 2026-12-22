@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod about;
 mod demo;
 mod diagnose;
 mod engine;
+mod http;
 mod lang;
 mod link;
 mod model;
@@ -10,6 +12,7 @@ mod names;
 mod notify;
 mod probe;
 mod report;
+mod speed;
 mod stats;
 mod store;
 mod ui;
@@ -43,7 +46,9 @@ impl Core {
     }
 
     pub fn start_demo() -> Result<Core, String> {
-        Self::launch(std::env::temp_dir().join(format!("NetLens-demo-{}", std::process::id())), Box::new(|_| {}), true)
+        // Tiap sesi demo punya folder sendiri, juga bila ada beberapa dalam satu proses (tes).
+        static DEMOS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        Self::launch(std::env::temp_dir().join(format!("NetLens-demo-{}-{}", std::process::id(), DEMOS.fetch_add(1, std::sync::atomic::Ordering::Relaxed))), Box::new(|_| {}), true)
     }
 
     fn launch(dir: PathBuf, alert: Box<dyn Fn(engine::Alert) + Send>, demo: bool) -> Result<Core, String> {
@@ -79,6 +84,7 @@ impl Core {
         }
         let probe = engine::spawn(shared.clone(), waker, res_rx, st.tx.clone(), alert).map_err(|e| e.to_string())?;
         let sh = shared.clone();
+        let (first_tx, first) = channel();
         std::thread::Builder::new()
             .name("link".into())
             .stack_size(256 * 1024)
@@ -86,10 +92,14 @@ impl Core {
                 let mut s = link::Sampler::new();
                 while !sh.quitting() {
                     s.sample(&sh.link);
+                    let _ = first_tx.send(());
                     std::thread::sleep(Duration::from_secs(1));
                 }
             })
             .map_err(|e| e.to_string())?;
+        // Tunggu pembacaan pertama, supaya tombol router tidak muncul belakangan dan menggeser tombol lain.
+        let _ = first.recv_timeout(Duration::from_millis(500));
+        drop(first);
         Ok(Core { shared, waker, store: st.tx, db, demo, threads: vec![probe, st.join] })
     }
 
@@ -275,8 +285,16 @@ fn main() {
         // Di luar layar dan tanpa mengambil fokus, supaya tidak mengganggu pekerjaan pengguna.
         vp = vp.with_position([-6000.0, -6000.0]).with_active(false).with_taskbar(false);
     }
+    let has = |f: &str| args.iter().any(|a| a == f);
+    use ui::panels::Tab;
+    let panel = if has("--about") { Some(Tab::About) } else { has("--settings").then_some(Tab::Settings) };
+    let (diagnosis, speed) = (has("--diagnose"), has("--speed"));
     let opts = eframe::NativeOptions { viewport: vp, centered: false, multisampling: 0, ..Default::default() };
-    let r = eframe::run_native(notify::TITLE, opts, Box::new(move |cc| Ok(Box::new(ui::App::new(&cc.egui_ctx, core, tray, shot)))));
+    let r = eframe::run_native(notify::TITLE, opts, Box::new(move |cc| {
+        let mut app = ui::App::new(&cc.egui_ctx, core, tray, shot);
+        (app.panel, app.diagnosis, app.speed_open) = (panel, diagnosis, speed);
+        Ok(Box::new(app))
+    }));
     if let Err(e) = r {
         error_box(&tf!("Cannot open the window: {e}", "Tampilan tidak bisa dibuka: {e}"));
     }

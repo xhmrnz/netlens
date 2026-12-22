@@ -145,6 +145,7 @@ fn load(t: &Target, link: &Link, from: i64, to: i64) -> Option<(f32, f32)> {
 }
 
 /// Berapa target aktif lain yang juga kehilangan paket pada rentang yang sama.
+/// Mengunci setiap target, jadi pemanggil tidak boleh sedang memegang kunci target mana pun.
 pub fn peers(sh: &Shared, me: i64, from: i64, to: i64) -> (u32, u32) {
     let (mut bad, mut all) = (0, 0);
     for t in sh.targets.read().iter() {

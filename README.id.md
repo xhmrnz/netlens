@@ -30,8 +30,9 @@ dan apa yang bisa dilakukan.**
 - **Jujur.** Router yang hanya membatasi balasan ping ditandai "Aman diabaikan", bukan disalahkan.
 - **Serentak.** Pantau banyak target sekaligus, lewat ping atau port TCP, di IPv4 maupun IPv6.
 - **Terekam.** Riwayat tersimpan sampai 30 hari. Geser, perbesar, atau klik gangguan untuk melompat ke waktunya.
+- **Kecepatan.** Tes laju unduh dan unggah, sekaligus lihat seberapa besar latensi naik saat jaringan sibuk.
 - **Bukti.** Ekspor laporan HTML yang bisa dibaca ISP Anda, atau CSV untuk Excel.
-- **Enteng.** Satu file 8 MB dengan memori sekitar 36 MB. Tanpa instalasi, hak admin, atau driver paket.
+- **Enteng.** Satu file 8 MB dengan memori sekitar 40 MB. Tanpa instalasi, hak admin, atau driver paket.
 - **Dwibahasa.** Inggris dan Indonesia. Anda memilih saat pertama dibuka dan bisa menggantinya kapan saja.
 - **Privat.** Tanpa akun, telemetri, atau cloud. Riwayat tetap di komputer Anda.
 
@@ -52,6 +53,7 @@ tanpa `--demo`, lalu ketik alamat seperti `example.com`, `192.168.1.10`, atau `s
 
 | Yang ingin dilakukan | Caranya |
 |---|---|
+| Mengetahui letak masalah | Klik **Diagnosis** di atas. Hasilnya tersembunyi sampai Anda memintanya |
 | Melihat masa lalu | Geser grafik ke kanan, atau pilih rentang waktu |
 | Memperbesar grafik | Ctrl + roda mouse di atas grafik |
 | Mengirim bukti ke ISP | Simpan > Laporan untuk ISP (HTML) |
@@ -59,6 +61,12 @@ tanpa `--demo`, lalu ketik alamat seperti `example.com`, `192.168.1.10`, atau `s
 | Target memblokir ping | Klik tombol "Ping" di kanan atas, ganti ke TCP |
 
 Pemantauan tetap berjalan saat jendela diperkecil, dan berhenti saat jendela ditutup. Laporan disimpan di `Documents\NetLens`.
+
+### Tes kecepatan
+
+Klik **Tes kecepatan** di kartu koneksi kiri bawah. Tesnya sekitar 20 detik dan memakai kuota paling banyak 300 MB, lebih
+sedikit di jaringan yang lebih lambat. Jeda dulu unduhan lain. Latensi ke target bisa naik selama tes, karena jaringannya
+memang sengaja dipenuhi.
 
 ### Bahasa
 
@@ -155,6 +163,9 @@ adalah milik pemiliknya masing-masing.
 
 - Tanpa akun, telemetri, atau cloud. Riwayat tetap di `%LOCALAPPDATA%\NetLens`.
 - **Laporan dan riwayat memuat data jaringan Anda**: target, alamat router, nama perangkat, dan ISP. Periksa sebelum dibagikan.
+- **Cek pembaruan** membaca nomor versi dari GitHub, hanya saat Anda mengekliknya. NetLens tidak pernah mengecek sendiri.
+- **Tes kecepatan** bertukar data acak dengan server uji Cloudflare, hanya saat Anda mengekliknya. Seperti situs web lain,
+  Cloudflare melihat alamat IP publik Anda.
 - Nama perangkat dicari lewat server DNS komputer Anda, termasuk untuk alamat lokal.
 - Pemilik alamat publik dicari lewat DNS Team Cymru. Fitur ini bisa dimatikan di Setelan.
 

@@ -114,6 +114,11 @@ pub mod ico {
     pub const SWAP: char = '\u{E8AB}';
     pub const CLOCK: char = '\u{E823}';
     pub const INFO: char = '\u{E946}';
+    pub const PULSE: char = '\u{E9D9}';
+    pub const CLOSE: char = '\u{E8BB}';
+    pub const NEXT: char = '\u{E76C}';
+    pub const LINK: char = '\u{E8A7}';
+    pub const SPEED: char = '\u{EC4A}';
 }
 
 pub fn level_icon(l: Level) -> char {
@@ -130,6 +135,10 @@ pub fn font(s: f32) -> FontId {
 }
 pub fn bold(s: f32) -> FontId {
     FontId::new(s, FontFamily::Name("bold".into()))
+}
+/// Bahnschrift (DIN), huruf bawaan Windows bergaya panel instrumen: judul jendela dan angka.
+pub fn tech(s: f32) -> FontId {
+    FontId::new(s, FontFamily::Name("tech".into()))
 }
 pub fn icons(s: f32) -> FontId {
     FontId::new(s, FontFamily::Name("icons".into()))
@@ -149,6 +158,11 @@ pub fn install_fonts(ctx: &egui::Context) {
     };
     add(&mut f, "segoe", "segoeui.ttf", FontFamily::Proportional);
     add(&mut f, "segoe-semibold", "seguisb.ttf", FontFamily::Name("bold".into()));
+    add(&mut f, "bahnschrift", "bahnschrift.ttf", FontFamily::Name("tech".into()));
+    // Bahnschrift duduk lebih tinggi daripada Segoe UI; turunkan supaya sebaris.
+    if let Some(d) = f.font_data.get_mut("bahnschrift") {
+        Arc::make_mut(d).tweak.y_offset_factor = 0.19;
+    }
     add(&mut f, "mdl2", "segmdl2.ttf", FontFamily::Name("icons".into()));
     ctx.set_fonts(f);
 }

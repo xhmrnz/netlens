@@ -14,6 +14,13 @@ $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$env:USERPROFILE=~", "--re
 cargo build --release
 if ($LASTEXITCODE) { throw 'Build failed' }
 New-Item -ItemType Directory -Force dist | Out-Null
-Copy-Item target\release\netlens.exe dist\NetLens.exe -Force
+Remove-Item dist\NetLens.old*.exe -Force -ErrorAction SilentlyContinue
+try { Copy-Item target\release\netlens.exe dist\NetLens.exe -Force }
+catch {
+    # NetLens is running. Windows lets a running file be renamed, so the open window is not disturbed.
+    Rename-Item dist\NetLens.exe "NetLens.old$(Get-Date -Format HHmmss).exe"
+    Copy-Item target\release\netlens.exe dist\NetLens.exe
+    Write-Host 'NetLens is open. Restart it to use the new version.'
+}
 $env:CARGO_ENCODED_RUSTFLAGS = $null
 Get-Item dist\NetLens.exe | Select-Object FullName, Length

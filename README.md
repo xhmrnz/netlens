@@ -30,8 +30,9 @@ and what can you do about it.**
 - **Honest.** Routers that merely limit their ping replies are marked "Safe to ignore", never blamed.
 - **Panoramic.** Watch many targets at once, by ping or TCP port, over IPv4 or IPv6.
 - **Rewind.** Go back up to 30 days. Drag, zoom, or click any outage to jump straight to that moment.
+- **Throughput.** Test your download and upload speed, and see how much latency suffers when the line is busy.
 - **Proof.** Export an HTML report your ISP can read, or CSV for a spreadsheet.
-- **Featherlight.** One 8 MB file using about 36 MB of memory. No installer, admin rights, or packet driver.
+- **Featherlight.** One 8 MB file using about 40 MB of memory. No installer, admin rights, or packet driver.
 - **Bilingual.** Speaks English and Indonesian. You choose on first launch and can switch at any time.
 - **Private.** No account, no telemetry, no cloud. Your history stays on your PC.
 
@@ -49,6 +50,14 @@ There is no prebuilt download yet, so build it once (see [Build](#build)), then:
 
 This opens NetLens with sample data and sends nothing to your network. For real monitoring, start it without `--demo`
 and type an address such as `example.com`, `192.168.1.10`, or `server:443` for TCP.
+
+Click **Diagnose** at the top to see the verdict. It stays hidden until you ask for it.
+
+### Speed test
+
+Click **Speed test** in the connection card at the bottom left. It takes about 20 seconds and uses up to 300 MB of data,
+less on slower lines. Pause other downloads first. Latency to your targets can rise while the test runs, because it fills
+the line on purpose.
 
 ### Language
 
@@ -146,6 +155,9 @@ Product names belong to their owners.
 - No account, telemetry, or cloud. History stays in `%LOCALAPPDATA%\NetLens`.
 - **Reports and history contain your network details**: targets, router addresses, device names, and your ISP. Check them
   before sharing.
+- **Check for updates** reads the version number from GitHub, only when you click it. NetLens never checks on its own.
+- **Speed test** exchanges random data with Cloudflare's test servers, only when you click it. As with any website, Cloudflare
+  sees your public IP address.
 - Device names are looked up through your PC's own DNS server, including for local addresses.
 - Owners of public addresses are looked up through Team Cymru's DNS. You can turn this off in the settings.
 
