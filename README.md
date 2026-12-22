@@ -109,13 +109,13 @@ The interface uses [egui](https://github.com/emilk/egui), and history is stored 
 
 Average of two runs, side by side on the same Windows 11 PC with windows of the same size, December 2026:
 
-| | NetLens 0.2.1, **1 target** | NetLens 0.2.1, 3 targets | PingPlotter Free 5.28.2, 1 target |
-|---|---:|---:|---:|
-| Size on disk | **8.4 MB**, 1 file | same | 137 MB, 341 files |
-| Private memory, window open | **39 MB** | 40 MB | 196 MB |
-| Private memory, minimized | **38 MB** | 38 MB | 189 MB |
-| CPU, window open | **0.83%** | 1.55% | 2.23% |
-| CPU, minimized | **0.60%** | 1.17% | 1.60% |
+| | NetLens 0.2.1, **1 target** | PingPlotter Free 5.28.2, 1 target |
+|---|---:|---:|
+| Size on disk | **8.4 MB**, 1 file | 137 MB, 341 files |
+| Private memory, window open | **39 MB** | 196 MB |
+| Private memory, minimized | **38 MB** | 189 MB |
+| CPU, window open | **0.83%** | 2.23% |
+| CPU, minimized | **0.60%** | 1.60% |
 
 CPU is the share of **one** core. On a 6-core, 12-thread processor, 0.83% is about 0.07% in Task Manager.
 
@@ -128,7 +128,7 @@ What NetLens spends its CPU on, with 1 target and the window open:
 | Drawing the window, once per second | 27% |
 
 - **Memory stays bounded.** With a full 30 days of history it was 50 MB for 1 target and 66 MB for 3.
-- **Extra targets cost little memory.** They add CPU, because each one brings its own pings.
+- **Extra targets cost little memory.** They add CPU, because each one brings its own pings: 1.55% with 3 targets.
 
 PingPlotter is the sum of its two processes, with the settings it had on that PC. Each run lasted 35 to 40 seconds on one
 machine, so treat the numbers as an indication. Versions of this page before 0.2.1 showed lower CPU figures for both
