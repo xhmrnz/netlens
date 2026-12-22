@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod demo;
 mod diagnose;
 mod engine;
 mod link;
@@ -30,11 +31,21 @@ pub struct Core {
     pub waker: Waker,
     pub store: Sender<Msg>,
     pub db: PathBuf,
+    /// Data contoh, bukan pengukuran.
+    pub demo: bool,
     threads: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl Core {
     pub fn start(dir: PathBuf, alert: Box<dyn Fn(engine::Alert) + Send>) -> Result<Core, String> {
+        Self::launch(dir, alert, false)
+    }
+
+    pub fn start_demo() -> Result<Core, String> {
+        Self::launch(std::env::temp_dir().join(format!("NetLens-demo-{}", std::process::id())), Box::new(|_| {}), true)
+    }
+
+    fn launch(dir: PathBuf, alert: Box<dyn Fn(engine::Alert) + Send>, demo: bool) -> Result<Core, String> {
         std::fs::create_dir_all(&dir).map_err(|e| format!("Folder data {} tidak bisa dibuat: {e}", dir.display()))?;
         let db = dir.join("netlens.db");
         let conn = store::open(&db).map_err(|e| format!("Database {} tidak bisa dibuka: {e}", db.display()))?;
@@ -58,6 +69,10 @@ impl Core {
         });
         let (store_tx, store_rx) = store::pipe();
         let st = store::spawn(conn, shared.clone(), store_tx, store_rx);
+        if demo {
+            let feed = demo::start(shared.clone()).map_err(|e| e.to_string())?;
+            return Ok(Core { shared, waker, store: st.tx, db, demo, threads: vec![feed, st.join] });
+        }
         let probe = engine::spawn(shared.clone(), waker, res_rx, st.tx.clone(), alert).map_err(|e| e.to_string())?;
         let sh = shared.clone();
         std::thread::Builder::new()
@@ -71,7 +86,7 @@ impl Core {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Core { shared, waker, store: st.tx, db, threads: vec![probe, st.join] })
+        Ok(Core { shared, waker, store: st.tx, db, demo, threads: vec![probe, st.join] })
     }
 
     pub fn add(&self, name: &str, host: &str, mode: Mode, interval_ms: u32) -> i64 {
@@ -102,6 +117,9 @@ impl Core {
         let _ = self.store.send(Msg::Quit);
         if let Some(s) = store {
             let _ = s.join();
+        }
+        if self.demo && let Some(d) = self.db.parent() {
+            let _ = std::fs::remove_dir_all(d);
         }
     }
 }
@@ -207,7 +225,8 @@ fn main() {
     });
     // Folder data khusus dipakai pengujian dan boleh berjalan berdampingan.
     let hidden = args.iter().any(|a| a == "--tersembunyi") || shot.is_some();
-    if arg("--data", 1).is_none() && already_running() {
+    let demo = args.iter().any(|a| a == "--demo");
+    if !demo && arg("--data", 1).is_none() && already_running() {
         notify::focus_main();
         return;
     }
@@ -219,11 +238,14 @@ fn main() {
             tray.alert(a);
         }
     });
-    let core = match Core::start(data_dir(&args), alert) {
+    let core = match if demo { Core::start_demo() } else { Core::start(data_dir(&args), alert) } {
         Ok(c) => c,
         Err(e) => return error_box(&e),
     };
     *quiet.write() = Some(core.shared.clone());
+    if demo && args.iter().any(|a| a == "--terang") {
+        core.shared.settings.write().dark = false;
+    }
     if let Some(h) = arg("--target", 1) {
         for h in h.split(',').filter(|h| !core.shared.targets.read().iter().any(|t| t.read().name == *h)) {
             let (host, mode) = parse_target(h);

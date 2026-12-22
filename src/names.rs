@@ -65,6 +65,10 @@ impl Names {
         }
     }
 
+    pub fn set(&self, ip: IpAddr, info: HostInfo) {
+        self.map.write().insert(ip, info);
+    }
+
     pub fn resolve(&self, target: i64, gen_: u32, host: String) {
         let _ = self.tx.send(Job::Resolve { target, gen_, host });
     }

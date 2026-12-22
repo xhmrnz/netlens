@@ -212,6 +212,9 @@ impl App {
             let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
             logo(ui.painter(), r, p);
             ui.label(RichText::new("NetLens").font(bold(18.0)).color(p.ink));
+            if self.core().demo {
+                ui.label(RichText::new("data contoh").size(12.0).color(p.warn)).on_hover_text("Mode demo: tidak ada pengukuran");
+            }
         });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
@@ -1286,5 +1289,18 @@ mod tests {
         r.click("Selesai");
         assert!(!r.app.settings_open);
         r.close();
+    }
+
+    #[test]
+    fn demo_blames_the_isp_and_never_probes() {
+        let core = Core::start_demo().unwrap();
+        let sh = core.shared.clone();
+        let (now, link) = (now_ms(), sh.link.read().clone());
+        let list = sh.targets.read().clone();
+        let s = snapshot(&sh, &list[0].read(), &link, now - 60 * MINUTE, now, true, (0, 0));
+        assert!(s.verdict.detail.contains("(Contoh ISP") || s.verdict.detail.contains("ISP"), "{:?}", s.verdict);
+        assert!(s.verdict.detail.contains("hop 2"), "{:?}", s.verdict);
+        assert_eq!(sh.probes_sent.load(Ordering::Relaxed), 0);
+        core.stop();
     }
 }

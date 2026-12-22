@@ -102,14 +102,16 @@ pub fn fmt_pct(v: f32) -> String {
 }
 
 pub fn segments(i: &Input) -> Vec<Seg> {
-    let dest_private = i.dest_addr.is_some_and(|a| !is_public(a));
+    // Alamat yang punya pemilik (ASN) pasti berada di internet.
+    let public = |a: IpAddr, info: &HostInfo| is_public(a) || info.asn.is_some();
+    let dest_private = i.dest_addr.is_some_and(|a| !public(a, &i.dest_info));
     let (mut cur, mut isp_asn, mut seen_public) = (Seg::Local, None, false);
     i.hops
         .iter()
         .map(|h| {
             if let (Some(a), false) = (h.addr, dest_private) {
                 let cgnat = matches!(a, IpAddr::V4(v) if v.octets()[0] == 100 && !is_public(a));
-                if is_public(a) {
+                if public(a, &h.info) {
                     if !seen_public {
                         (seen_public, isp_asn, cur) = (true, h.info.asn, Seg::Isp);
                     } else if h.info.asn.is_some() && h.info.asn == i.dest_info.asn {

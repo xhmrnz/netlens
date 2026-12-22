@@ -1,76 +1,179 @@
+<div align="center">
+
+<img src="assets/icon.png" width="88" alt="NetLens logo">
+
 # NetLens
 
-Pemantau jaringan untuk Windows. NetLens mengukur setiap hop menuju target terus-menerus, lalu menjelaskan
-dalam bahasa biasa **apakah ada masalah, di mana, sejak kapan, dan apa yang bisa dilakukan**.
+**See where your connection breaks, and since when, in plain words.**
 
-## Menjalankan
+A lightweight native network monitor for Windows, written in Rust.
 
-Bangun dulu dengan `build.ps1` (lihat [Membangun dari kode](#membangun-dari-kode)), lalu buka `dist\NetLens.exe`. Tidak perlu instalasi, hak administrator, atau Npcap.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2024_edition-orange.svg)
+![Windows](https://img.shields.io/badge/Windows-10_%7C_11-0078d4.svg)
 
-1. Ketik alamat di kiri atas, lalu Enter. Contoh: `google.com`, `192.168.1.10`, atau `server:443` untuk TCP.
-2. Baca kotak kesimpulan di atas. Bagian jalur yang bermasalah diberi warna pada gambar jalur di bawahnya.
-3. Klik kejadian di daftar paling bawah untuk melompat ke waktunya.
+**English** · [Bahasa Indonesia](README.id.md)
 
-| Yang ingin dilakukan | Caranya |
-|---|---|
-| Melihat masa lalu | Geser grafik ke kanan, atau pilih rentang 5 menit sampai 30 hari |
-| Memperbesar grafik | Ctrl + roda mouse di atas grafik |
-| Mengirim bukti ke ISP | Simpan > Laporan untuk ISP (HTML) |
-| Mengolah angka di Excel | Simpan > Data per menit (CSV) |
-| Target memblokir ping | Klik tombol "Ping" di kanan atas, ganti ke TCP |
+</div>
 
-Pemantauan tetap berjalan saat jendela diperkecil, dan berhenti saat jendela ditutup.
-Laporan disimpan di `Documents\NetLens`, riwayat di `%LOCALAPPDATA%\NetLens\netlens.db`.
+![NetLens showing packet loss that starts at the ISP](docs/overview.png)
 
-## Cara NetLens menentukan sumber masalah
+<sub>Demo mode with made-up data. The app's interface is currently in Indonesian; the banner above says "Heavy packet loss: 3.7% of pings lost. The problem is at the ISP, starting at hop 2."</sub>
 
-- **Loss di hop tengah tidak otomatis berarti masalah.** Banyak router membatasi balasan ping untuk dirinya sendiri.
-  NetLens hanya menyalahkan sebuah hop bila gangguannya berlanjut sampai ke target.
-- **Waktunya harus cocok.** Router yang selalu kehilangan sebagian balasan tidak dijadikan bukti, kecuali loss-nya
-  naik bersamaan dengan loss di target.
-- **Bukti harus cukup.** Satu ping hilang dari dua puluh belum disebut gangguan (batas bawah interval Wilson 95%).
-- **Trafik sendiri ikut dilihat.** Bila latensi naik bersamaan dengan unduhan atau unggahan komputer ini, itu yang disebut.
-- **Koneksi TCP diuji keasliannya.** Firewall, proxy, atau antivirus kadang menjawab atas nama target. NetLens
-  mendeteksinya dan memberi tahu bahwa angkanya bukan dari target.
+Most ping tools give you numbers and leave the diagnosis to you. NetLens measures every router between you and a
+target, once per second, and turns the result into an answer: **is there a problem, where is it, when did it happen,
+and what can you do about it.**
 
-Diagnosis ini adalah aturan berbasis pengukuran, bukan kepastian. Untuk keluhan resmi, sertakan laporannya.
+## Highlights
 
-## Batasan
+- **A verdict, not just a graph.** The faulty part of the path is named: your PC, the local network, the ISP, transit, or the target.
+- **No false blame.** Routers that merely limit their ping replies are marked "safe to ignore" and are not used as evidence.
+- **Many targets at once**, by ping (ICMP) or TCP port, over IPv4 or IPv6.
+- **History from 5 minutes to 30 days**, with pan, zoom, and click-to-jump on every outage, slowdown, and route change.
+- **Evidence you can send.** Export an HTML report for your ISP, or CSV for a spreadsheet.
+- **Light.** One file of about 8 MB. No installer, administrator rights, or packet driver.
 
-- Hanya Windows 10 versi 2004 ke atas dan Windows 11.
-- Mode TCP mengukur target lewat TCP, tetapi hop di tengah tetap ditelusuri dengan ICMP.
-- Grafik trafik komputer hanya direkam selama aplikasi terbuka dan disimpan 3 jam.
-- Detail per ping disimpan 14 hari. Setelah itu tersisa ringkasan per menit (bawaan 90 hari, bisa diatur).
-- Median dan P95 untuk rentang di atas 3 jam dihitung dari ringkasan per menit, jadi sifatnya perkiraan.
+![Per-hop route table with loss over time](docs/route.png)
 
-## Privasi
+<sub>Hops 1 and 4 lose replies all the time but the traffic passes, so they are grey. Hop 2 is where the real loss begins.</sub>
 
-- **Laporan dan riwayat memuat data jaringan Anda**: alamat target, IP setiap router di jalur, nama perangkat, dan nama ISP.
-  Periksa isinya sebelum dibagikan.
-- Nama perangkat dicari lewat server DNS yang dipakai komputer ini, termasuk untuk alamat lokal.
-- Pemilik jaringan dicari lewat DNS Team Cymru, hanya untuk IP publik. Fitur ini bisa dimatikan di Setelan.
-- Selain itu, NetLens hanya menghubungi target yang Anda tambahkan dan router di jalurnya.
+## Try it
 
-## Membangun dari kode
+There is no prebuilt download yet, so build it once (see [Build](#build)), then:
 
 ```powershell
-.\build.ps1
+.\dist\NetLens.exe --demo
 ```
 
-Perlu Rust (target `x86_64-pc-windows-gnu`) dan GCC WinLibs. Skrip ini menjalankan semua tes, lalu menaruh hasilnya di `dist`.
+This opens NetLens with sample data and sends nothing to your network. For real monitoring, start it without `--demo`
+and type an address such as `example.com`, `192.168.1.10`, or `server:443` for TCP.
 
-| Berkas | Isi |
+## The core
+
+```mermaid
+flowchart LR
+    P["Probe thread<br>ICMP, all targets and hops"] --> M["In-memory statistics<br>8 bytes per sample"]
+    T["TCP thread<br>handshake timing"] --> M
+    L["Link sampler<br>adapter, Wi-Fi, traffic"] --> D
+    N["DNS workers<br>names, network owner"] --> D
+    M --> D["Diagnosis engine"]
+    D --> U["GPU-drawn interface"]
+    M --> S["SQLite history"]
+```
+
+- **One thread probes everything.** It uses the asynchronous Windows ICMP API ([`IcmpSendEcho2`][icmp]), so hundreds of
+  probes can be in flight without a thread for each.
+- **Every hop is measured continuously**, not just once like a traceroute.
+- **The diagnosis engine** compares each hop with everything behind it, checks whether their losses happen at the same
+  time, and looks at your own traffic to recognise a link that is simply full.
+- **TCP answers are verified.** Firewalls, proxies, and antivirus software sometimes answer on behalf of the target.
+  NetLens detects this and tells you the number is not end to end.
+
+### Why Rust
+
+- **Steady timing.** There is no garbage collector to pause the program in the middle of a measurement.
+- **Safe concurrency.** Probing, DNS, storage, and drawing run in parallel, and the compiler rejects data races in safe
+  code. The `unsafe` blocks that call Windows carry a comment explaining why they are sound.
+- **Small and native.** It compiles to one executable, with no browser engine or runtime to install.
+
+The interface uses [egui](https://github.com/emilk/egui), and history is stored in [SQLite](https://sqlite.org).
+
+## How light is it?
+
+Measured side by side on the same Windows 11 PC for 50 seconds, December 2026:
+
+| | NetLens 0.1.0, 3 targets | PingPlotter Free 5.27.6, 1 target |
+|---|---:|---:|
+| Private memory | **36 MB** | 182 MB |
+| Working set | **188 MB** | 234 MB |
+| CPU, share of one core | **0.22%** | 0.38% |
+
+PingPlotter's memory is the sum of its two processes. This is one short run on one machine, so treat it as an
+indication. The working set includes graphics driver and Windows libraries.
+
+## How accurate is it?
+
+| Check | Result |
 |---|---|
-| `src/probe/icmp.rs` | Probe ICMP asinkron tanpa hak admin, satu thread untuk semua target |
-| `src/probe/tcp.rs` | Pengukuran jabat tangan TCP |
-| `src/engine.rs` | Penjadwal, penelusuran rute, pencatatan gangguan |
-| `src/diagnose.rs`, `src/view.rs` | Mesin diagnosis dan pencocokan waktu |
-| `src/stats.rs` | Statistik dan penyimpanan di memori |
-| `src/store.rs` | Riwayat SQLite |
-| `src/ui/` | Tampilan dan grafik |
+| **Timing**, against Windows' own figure for the same 181 replies | Median 0.76 ms higher, at most 1.8 ms. Windows reports whole milliseconds only, which explains part of the gap. |
+| **Loss**, against an independent script pinging the same 3 targets at the same time | NetLens 0.9% (4 of 452), script 1.4% (19 of 1,350). The gap is within chance for samples this small. |
 
-Untuk pengujian tanpa jendela: `netlens.exe --cek 1.1.1.1 20 --data folder-uji --laporan laporan.html > hasil.txt`
+What keeps the numbers honest:
 
-## Lisensi
+- **Small samples do not raise alarms.** Loss is judged by the lower bound of the [Wilson interval][wilson], which stays
+  reliable with few samples. One lost ping in twenty is not called an outage.
+- **Targets are probed at different moments.** An early version pinged them all in the same millisecond, so one brief
+  blip counted as loss everywhere. An earlier comparison exposed that, and it was fixed.
+- **Median and P95 instead of averages**, so one spike does not distort the picture.
 
-[MIT](LICENSE)
+## Research behind it
+
+NetLens started with a look at existing tools and at how traceroute data is commonly misread.
+
+| Source | What we learned | What NetLens does |
+|---|---|---|
+| [APNIC: How to properly interpret a traceroute or MTR][apnic] | Loss at a middle hop is a problem only if it continues to the destination | Judges each hop by what happens behind it |
+| [PingPlotter edition comparison][pp] | A capable product; the free edition covers 1 target, 10 minutes of history, and no alerts | Many targets, up to 30 days, and notifications, all free |
+| [PingPlotter manual: TCP packets][pptcp] | TCP tracing on Windows needs a helper service or Npcap | Measures the target with ordinary TCP connections, nothing to install |
+| [SmokePing: reading the graphs][smoke] | Show the spread of latency, not just one line | Draws the median inside its minimum-to-P95 band |
+| [WinMTR on SourceForge][winmtr] | Useful live table; the project page was last updated in 2013 | Keeps the per-hop table and adds history |
+| [Microsoft: IcmpSendEcho2][icmp] | One thread can handle many pings asynchronously | Is the basis of the probe engine |
+| [Team Cymru: IP to ASN mapping][cymru] | Network owners can be looked up over DNS | Shows which company runs each public hop |
+
+Edition limits were checked in December 2026 and may change. NetLens is not affiliated with any of these projects.
+Product names belong to their owners.
+
+## Limitations
+
+- Windows 10 version 2004 or later, and Windows 11. No macOS or Linux version yet.
+- The interface is in Indonesian only. [Translations are welcome](CONTRIBUTING.md).
+- In TCP mode the target is measured over TCP, but the hops in between are still traced with ICMP.
+- Not yet tested in real use: Wi-Fi signal reading, IPv6 beyond the local machine, and Windows notifications.
+- For ranges over 3 hours, median and P95 are estimated from per-minute summaries.
+- Per-ping detail is kept for 14 days, then per-minute summaries (90 days by default).
+- A verdict is a rule-based conclusion from measurements, not proof. Attach the report to formal complaints.
+
+## Privacy
+
+- No account, telemetry, or cloud. History stays in `%LOCALAPPDATA%\NetLens`.
+- **Reports and history contain your network details**: targets, router addresses, device names, and your ISP. Check them
+  before sharing.
+- Device names are looked up through your PC's own DNS server, including for local addresses.
+- Owners of public addresses are looked up through Team Cymru's DNS. You can turn this off in the settings.
+
+## Build
+
+You need [Rust](https://rustup.rs) and GCC from WinLibs. Visual Studio is not required.
+
+```powershell
+winget install Rustlang.Rustup BrechtSanders.WinLibs.POSIX.UCRT
+```
+
+```powershell
+rustup default stable-x86_64-pc-windows-gnu
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+The script runs all tests and writes `dist\NetLens.exe`. It also hides your folder paths, which Rust would otherwise
+store inside the executable, including your Windows user name.
+
+## Contributing
+
+NetLens is open source so that anyone can learn from it and help improve it. Bug reports, translations, ideas, and code
+are all welcome, and first-timers too. Start with the [contributing guide](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). Use it, study it, change it, share it.
+
+[icmp]: https://learn.microsoft.com/en-us/windows/win32/api/icmpapi/nf-icmpapi-icmpsendecho2
+[wilson]: https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval
+[apnic]: https://blog.apnic.net/2022/03/28/how-to-properly-interpret-a-traceroute-or-mtr
+[pp]: https://www.pingman.com/prodcomparison.php
+[pptcp]: https://www.pingplotter.com/manual/tcp-packets/
+[smoke]: https://oss.oetiker.ch/smokeping/doc/reading.en.html
+[winmtr]: https://sourceforge.net/projects/winmtr/
+[cymru]: https://www.team-cymru.com/ip-asn-mapping
