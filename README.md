@@ -5,7 +5,7 @@ dalam bahasa biasa **apakah ada masalah, di mana, sejak kapan, dan apa yang bisa
 
 ## Menjalankan
 
-Buka `dist\NetLens.exe`. Tidak perlu instalasi, hak administrator, atau Npcap.
+Bangun dulu dengan `build.ps1` (lihat [Membangun dari kode](#membangun-dari-kode)), lalu buka `dist\NetLens.exe`. Tidak perlu instalasi, hak administrator, atau Npcap.
 
 1. Ketik alamat di kiri atas, lalu Enter. Contoh: `google.com`, `192.168.1.10`, atau `server:443` untuk TCP.
 2. Baca kotak kesimpulan di atas. Bagian jalur yang bermasalah diberi warna pada gambar jalur di bawahnya.
@@ -70,3 +70,7 @@ Perlu Rust (target `x86_64-pc-windows-gnu`) dan GCC WinLibs. Skrip ini menjalank
 | `src/ui/` | Tampilan dan grafik |
 
 Untuk pengujian tanpa jendela: `netlens.exe --cek 1.1.1.1 20 --data folder-uji --laporan laporan.html > hasil.txt`
+
+## Lisensi
+
+[MIT](LICENSE)
