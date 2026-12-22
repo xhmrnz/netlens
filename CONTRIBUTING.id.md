@@ -2,68 +2,69 @@
 
 [English](CONTRIBUTING.md) · **Bahasa Indonesia**
 
-Terima kasih sudah mau membantu. Anda tidak harus mahir Rust: laporan bug, terjemahan, dan kalimat yang lebih jelas sama berharganya dengan kode.
+Makasih sudah mau bantu! Tidak harus jago Rust. Lapor bug, bantu terjemahan, atau merapikan kalimat juga sama berharganya.
 
-## Cara membantu
+## Bisa bantu apa?
 
-- **Laporkan bug.** Buka issue berisi apa yang Anda lakukan, yang diharapkan, dan yang terjadi, serta versi Windows Anda.
-- **Uji yang belum sempat kami uji.** Pembacaan sinyal Wi-Fi dan IPv6 di jaringan nyata masih perlu penguji.
-- **Sempurnakan atau tambah bahasa.** Teks Inggris dan Indonesia ditulis berdampingan di kode, seperti `t!("Save", "Simpan")`.
-  Memperbaiki kalimat adalah langkah awal yang mudah. Untuk bahasa baru, buka issue dulu karena makronya perlu diperluas.
-- **Sempurnakan diagnosisnya.** Bila kesimpulan NetLens keliru, ceritakan jalurnya dan paket hilang di tiap hop.
+- **Lapor bug.** Buka issue, ceritakan apa yang kamu lakukan, harusnya bagaimana, dan yang terjadi apa. Tulis juga versi Windows-mu.
+- **Tes yang belum sempat dites.** Sinyal Wi-Fi dan IPv6 di jaringan sungguhan masih butuh orang untuk mencobanya.
+- **Perbaiki atau tambah bahasa.** Teks Inggris dan Indonesia ditulis bersebelahan di kode, contohnya `t!("Save", "Simpan")`.
+  Memperbaiki kalimat cocok untuk kontribusi pertama. Kalau mau menambah bahasa baru, buka issue dulu karena makronya perlu diubah.
+- **Perbaiki diagnosisnya.** Kalau kesimpulan NetLens salah, ceritakan jalurnya dan berapa paket yang hilang di tiap hop.
 
-> **Jaga privasi Anda.** Laporan, gambar layar, dan `netlens.db` memuat alamat, nama perangkat, dan ISP Anda.
-> Hapus dulu, atau tunjukkan masalahnya dengan `--demo`.
+> **Jaga privasimu.** Laporan, screenshot, dan file `netlens.db` berisi alamat, nama perangkat, dan ISP-mu.
+> Hapus dulu bagian itu, atau tunjukkan masalahnya dengan `--demo`.
 
 ## Persiapan
 
-Ikuti bagian [Membangun](README.id.md#membangun) sekali saja. Bila `cargo` tidak menemukan `gcc` atau `windres`, buka terminal baru. Untuk sehari-hari:
+Ikuti bagian [Build sendiri](README.id.md#build-sendiri), cukup sekali. Kalau `cargo` tidak menemukan `gcc` atau `windres`, buka terminal baru. Perintah yang sering dipakai:
 
-| Perintah | Kegunaan |
+| Perintah | Gunanya |
 |---|---|
-| `cargo run -- --demo` | Membuka aplikasi dengan data contoh, tanpa trafik jaringan |
-| `cargo run` | Membuka aplikasi sungguhan |
-| `cargo test` | Menjalankan semua tes |
-| `cargo clippy --all-targets` | Memeriksa kesalahan umum |
-| `cargo run -- --demo --shot gambar.png 6 0` | Menyimpan gambar setelah 6 detik tanpa menampilkan jendela |
-| `cargo run -- --demo --lang id` | Memaksa bahasa: `en`, `id`, atau `ask` untuk pertanyaan saat pertama dibuka |
-| `cargo run -- --check example.com 20 --data data-uji` | Mengukur 20 detik di terminal |
+| `cargo run -- --demo` | Buka aplikasi dengan data contoh, tanpa mengirim ping |
+| `cargo run` | Buka aplikasi seperti biasa |
+| `cargo test` | Jalankan semua tes |
+| `cargo clippy --all-targets` | Cek kesalahan umum di kode |
+| `cargo run -- --demo --shot gambar.png 6 0` | Ambil screenshot setelah 6 detik, tanpa memunculkan jendela |
+| `cargo run -- --demo --lang id` | Pilih bahasa: `en`, `id`, atau `ask` untuk memunculkan pertanyaan bahasa |
+| `cargo run -- --check example.com 20 --data data-uji` | Ukur selama 20 detik langsung di terminal |
 
-Pakai `build.ps1` untuk exe yang akan dibagikan. `cargo build --release` biasa menyimpan nama pengguna Windows Anda di dalamnya.
+Kalau exe-nya mau dibagikan, pakai `build.ps1`. Hasil `cargo build --release` biasa masih menyimpan nama pengguna Windows-mu.
 
 ## Isi kode
 
-| Berkas | Isi |
+| File | Isinya |
 |---|---|
-| `src/probe/icmp.rs`, `src/probe/tcp.rs` | Mengirim probe dan mengukur waktu balasan |
-| `src/engine.rs` | Jadwal, penelusuran rute, pencatatan gangguan |
-| `src/stats.rs` | Statistik dan penyimpanan di memori |
-| `src/diagnose.rs`, `src/view.rs` | Mengubah pengukuran menjadi kesimpulan |
-| `src/names.rs`, `src/link.rs` | Nama perangkat, pemilik jaringan, koneksi komputer ini |
-| `src/store.rs`, `src/report.rs` | Riwayat SQLite, ekspor HTML dan CSV |
+| `src/probe/icmp.rs`, `src/probe/tcp.rs` | Mengirim ping dan cek TCP, lalu mengukur waktunya |
+| `src/engine.rs` | Jadwal ping, pencarian rute, dan pencatatan gangguan |
+| `src/stats.rs` | Statistik dan data di memori |
+| `src/diagnose.rs`, `src/view.rs` | Mengubah hasil pengukuran jadi kesimpulan |
+| `src/names.rs`, `src/link.rs` | Nama perangkat, pemilik jaringan, dan info koneksi komputer |
+| `src/store.rs`, `src/report.rs` | Riwayat SQLite, laporan HTML, dan CSV |
 | `src/ui/` | Tampilan dan grafik |
 | `src/ui/panels.rs` | Jendela Setelan, Tentang, dan dialog |
-| `src/about.rs` | Jendela Tentang dan cek pembaruan (membaca `version` di `Cargo.toml` cabang `main`, jadi naikkan setiap rilis) |
+| `src/install.rs`, `src/ui/remove.rs` | Pasang, perbarui, dan hapus NetLens di Windows |
+| `src/about.rs` | Info versi dan cek pembaruan. Yang dibaca adalah `version` di `Cargo.toml` branch `main`, jadi naikkan tiap rilis |
 | `src/speed.rs`, `src/http.rs` | Tes kecepatan, dan HTTPS lewat Windows |
 | `src/lang.rs` | Bahasa dan deteksi lokasi |
 | `src/demo.rs` | Data contoh |
 
-Baru mengenal kodenya? Mulai dari `src/diagnose.rs`. Isinya logika biasa tanpa panggilan Windows, dan tesnya mudah dibaca sebagai contoh.
+Baru pertama lihat kodenya? Mulai dari `src/diagnose.rs`. Isinya logika biasa, tidak ada urusan dengan Windows, dan tesnya gampang dibaca.
 
 ## Mengirim perubahan
 
-1. Fork repo ini dan buat branch baru.
-2. Satu pull request untuk satu topik. Untuk perubahan besar, buka issue dulu.
-3. Tambahkan tes bila perilakunya berubah, terutama di bagian diagnosis.
+1. Fork repo ini, lalu buat branch baru.
+2. Satu pull request untuk satu topik. Kalau perubahannya besar, buka issue dulu.
+3. Kalau cara kerjanya berubah, tambahkan tes, terutama di bagian diagnosis.
 4. Pastikan `cargo test` dan `cargo clippy --all-targets` lulus tanpa peringatan.
-5. Jelaskan apa yang berubah dan alasannya. Sertakan gambar `--demo` untuk perubahan tampilan.
+5. Jelaskan apa yang diubah dan kenapa. Kalau tampilannya berubah, sertakan screenshot `--demo`.
 
-Aturan kecil:
+Aturan kecilnya:
 
-- Setiap blok `unsafe` wajib punya komentar `// SAFETY:`.
-- Pakai alamat khusus dokumentasi di tes dan contoh: `192.0.2.x`, `198.51.100.x`, `203.0.113.x`, `example.com`.
-- Tulis setiap teks tampilan dalam dua bahasa dengan `t!` atau `tf!`. Harus singkat dan tanpa istilah rumit.
-- Komentar kode saat ini berbahasa Indonesia. Bahasa Inggris juga boleh.
-- Bila mengubah `README.md`, perbarui juga `README.id.md`, atau tulis di pull request bahwa terjemahannya perlu disusulkan.
+- Tiap blok `unsafe` harus punya komentar `// SAFETY:`.
+- Untuk tes dan contoh, pakai alamat khusus dokumentasi: `192.0.2.x`, `198.51.100.x`, `203.0.113.x`, `example.com`.
+- Semua teks di tampilan ditulis dalam dua bahasa dengan `t!` atau `tf!`. Buat singkat dan gampang dimengerti.
+- Komentar di kode sekarang berbahasa Indonesia. Pakai bahasa Inggris juga boleh.
+- Kalau mengubah `README.md`, ubah juga `README.id.md`. Kalau tidak bisa, tulis di pull request supaya terjemahannya disusulkan.
 
-Mohon saling menghargai dan bersabar. Dengan berkontribusi, Anda setuju karya Anda dirilis dengan [Lisensi MIT](LICENSE).
+Tolong saling menghargai dan sabar, ya. Dengan ikut berkontribusi, kamu setuju karyamu dirilis dengan [Lisensi MIT](LICENSE).

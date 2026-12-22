@@ -43,6 +43,7 @@ Use `build.ps1` for any executable you share. A plain `cargo build --release` st
 | `src/store.rs`, `src/report.rs` | SQLite history, HTML and CSV export |
 | `src/ui/` | Interface and charts |
 | `src/ui/panels.rs` | Settings, About, and dialog windows |
+| `src/install.rs`, `src/ui/remove.rs` | Installs, updates, and removes NetLens in Windows |
 | `src/about.rs` | About window and update check (reads `version` in `Cargo.toml` on `main`, so raise it with each release) |
 | `src/speed.rs`, `src/http.rs` | Speed test, and HTTPS through Windows |
 | `src/lang.rs` | Languages and region detection |
