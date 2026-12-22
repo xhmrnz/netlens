@@ -116,30 +116,33 @@ Tampilannya memakai [egui](https://github.com/emilk/egui), dan riwayat disimpan 
 
 ## Seberapa ringan?
 
-Tiga kali pengukuran selama 50 sampai 60 detik, berdampingan di PC Windows 11 yang sama, Desember 2026:
+Rata-rata dua kali pengukuran, berdampingan di PC Windows 11 yang sama dengan ukuran jendela yang sama, Desember 2026:
 
-| | NetLens 0.2.0, **1 target** | NetLens 0.2.0, 3 target | PingPlotter Free 5.27.6, 1 target |
+| | NetLens 0.2.1, **1 target** | NetLens 0.2.1, 3 target | PingPlotter Free 5.28.2, 1 target |
 |---|---:|---:|---:|
-| Memori privat | **39 MB** | 40 MB | 195 MB |
-| CPU, jendela terbuka | **0,75%** | 1,3% | 2,0% |
-| CPU, diperkecil | **0,5%** | tidak diukur | tidak diukur |
+| Ukuran di penyimpanan | **8,4 MB**, 1 file | sama | 137 MB, 341 file |
+| Memori privat, jendela terbuka | **39 MB** | 40 MB | 196 MB |
+| Memori privat, diperkecil | **38 MB** | 38 MB | 189 MB |
+| CPU, jendela terbuka | **0,83%** | 1,55% | 2,23% |
+| CPU, diperkecil | **0,60%** | 1,17% | 1,60% |
 
-CPU dihitung dari **satu** inti. Di prosesor 6 inti 12 thread, 0,75% setara sekitar 0,06% di Task Manager.
+CPU dihitung dari **satu** inti. Di prosesor 6 inti 12 thread, 0,83% setara sekitar 0,07% di Task Manager.
 
-Rincian CPU dengan 1 target:
+Untuk apa saja CPU NetLens dipakai, dengan 1 target dan jendela terbuka:
 
-| Pekerjaan | CPU |
+| Pekerjaan | Porsi |
 |---|---:|
-| Mengirim dan mengukur ping, ke target dan setiap hop, sekali per detik | 0,21% |
-| Menggambar jendela, sekali per detik | 0,20% |
-| Driver grafis dan Windows | 0,34% |
+| Driver grafis dan Windows | 45% |
+| Mengirim dan mengukur ping, ke target dan setiap hop, sekali per detik | 28% |
+| Menggambar jendela, sekali per detik | 27% |
 
 - **Memorinya terbatas.** Dengan riwayat 30 hari penuh, terpakai 50 MB untuk 1 target dan 66 MB untuk 3 target.
 - **Menambah target hampir tidak menambah memori.** Yang bertambah adalah CPU, karena setiap target punya ping sendiri.
 
-Angka PingPlotter adalah jumlah dua prosesnya, dengan setelan yang ada di PC tersebut. Ini pengukuran singkat di satu
-komputer, jadi anggap sebagai gambaran. Versi lama halaman ini menampilkan CPU yang lebih rendah untuk kedua aplikasi,
-karena cara ukurnya melewatkan pekerjaan yang sangat singkat. Angka sekarang menghitung siklus prosesor.
+Angka PingPlotter adalah jumlah dua prosesnya, dengan setelan yang ada di PC tersebut. Tiap pengukuran berlangsung 35
+sampai 40 detik di satu komputer, jadi anggap sebagai gambaran. Halaman ini sebelum versi 0.2.1 menampilkan CPU yang lebih
+rendah untuk kedua aplikasi, karena cara ukurnya melewatkan pekerjaan yang sangat singkat. Angka sekarang menghitung
+siklus prosesor.
 
 ## Seberapa akurat?
 
