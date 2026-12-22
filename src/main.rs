@@ -1,0 +1,262 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod diagnose;
+mod engine;
+mod link;
+mod model;
+mod names;
+mod notify;
+mod probe;
+mod report;
+mod stats;
+mod store;
+mod ui;
+mod view;
+
+use eframe::egui;
+use engine::Waker;
+use model::{Mode, Shared, Target};
+use parking_lot::RwLock;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
+use store::Msg;
+
+/// Semua bagian yang berjalan di belakang layar.
+pub struct Core {
+    pub shared: Arc<Shared>,
+    pub waker: Waker,
+    pub store: Sender<Msg>,
+    pub db: PathBuf,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl Core {
+    pub fn start(dir: PathBuf, alert: Box<dyn Fn(engine::Alert) + Send>) -> Result<Core, String> {
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Folder data {} tidak bisa dibuat: {e}", dir.display()))?;
+        let db = dir.join("netlens.db");
+        let conn = store::open(&db).map_err(|e| format!("Database {} tidak bisa dibuka: {e}", db.display()))?;
+        let settings = store::load_settings(&conn);
+        let targets = store::load_targets(&conn).map_err(|e| format!("Riwayat tidak bisa dibaca: {e}"))?;
+
+        let waker = Waker::new();
+        let (res_tx, res_rx) = channel();
+        let names = names::Names::start(move |r| {
+            let _ = res_tx.send(r);
+            waker.wake();
+        });
+        let shared = Arc::new(Shared {
+            targets: RwLock::new(targets.into_iter().map(|t| Arc::new(RwLock::new(t))).collect()),
+            names,
+            link: RwLock::default(),
+            settings: RwLock::new(settings),
+            store_error: RwLock::new(None),
+            quit: AtomicBool::new(false),
+            probes_sent: AtomicU64::new(0),
+        });
+        let (store_tx, store_rx) = store::pipe();
+        let st = store::spawn(conn, shared.clone(), store_tx, store_rx);
+        let probe = engine::spawn(shared.clone(), waker, res_rx, st.tx.clone(), alert).map_err(|e| e.to_string())?;
+        let sh = shared.clone();
+        std::thread::Builder::new()
+            .name("link".into())
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                let mut s = link::Sampler::new();
+                while !sh.quitting() {
+                    s.sample(&sh.link);
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Core { shared, waker, store: st.tx, db, threads: vec![probe, st.join] })
+    }
+
+    pub fn add(&self, name: &str, host: &str, mode: Mode, interval_ms: u32) -> i64 {
+        let mut l = self.shared.targets.write();
+        let id = l.iter().map(|t| t.read().id).max().unwrap_or(0).max(stats::now_ms() / 1000) + 1;
+        let t = Target::new(id, name.into(), host.into(), mode, interval_ms, false);
+        let _ = self.store.send(Msg::target(&t));
+        l.push(Arc::new(RwLock::new(t)));
+        drop(l);
+        self.waker.wake();
+        id
+    }
+
+    pub fn remove(&self, id: i64) {
+        self.shared.targets.write().retain(|t| t.read().id != id);
+        let _ = self.store.send(Msg::Remove(id));
+        self.waker.wake();
+    }
+
+    /// Simpan sisa data lalu hentikan semua thread.
+    pub fn stop(mut self) {
+        self.shared.quit.store(true, Ordering::Relaxed);
+        self.waker.wake();
+        let store = self.threads.pop();
+        if let Some(p) = self.threads.pop() {
+            let _ = p.join();
+        }
+        let _ = self.store.send(Msg::Quit);
+        if let Some(s) = store {
+            let _ = s.join();
+        }
+    }
+}
+
+fn data_dir(args: &[String]) -> PathBuf {
+    if let Some(i) = args.iter().position(|a| a == "--data")
+        && let Some(p) = args.get(i + 1)
+    {
+        return p.into();
+    }
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("NetLens")
+}
+
+/// `netlens --cek host[:port] [detik] [--laporan file.html]`: ukur sebentar tanpa jendela.
+fn check(core: Core, host: &str, secs: u64, report: Option<String>) {
+    let (h, mode) = parse_target(host);
+    let known = core.shared.targets.read().iter().find(|t| t.read().host == h).map(|t| t.read().id);
+    let id = known.unwrap_or_else(|| core.add(&h, &h, mode, 1000));
+    std::thread::sleep(Duration::from_secs(secs));
+    let t = core.shared.find(id).expect("target");
+    let now = stats::now_ms();
+    let (t, link) = (t.read(), core.shared.link.read().clone());
+    let s = view::snapshot(&core.shared, &t, &link, now - secs as i64 * 1000 - 5000, now, true, (0, 0));
+    let line = |k: String, ip: String, i: &names::HostInfo, s: &stats::Stats| {
+        println!("{k:>4}  {ip:<18} {:<34} loss {:>5.1}%  min {:>7.2}  med {:>7.2}  p95 {:>7.2}  jit {:>6.2}  n {:<4} {}",
+            i.name.clone().unwrap_or_default(), s.loss(), s.min, s.p50, s.p95, s.jitter, s.n,
+            i.org.clone().unwrap_or_default());
+    };
+    for (k, h) in s.hops.iter().enumerate() {
+        line((k + 1).to_string(), h.addr.map(|a| a.to_string()).unwrap_or("-".into()), &h.info, &h.stats);
+    }
+    line("AKHIR".into(), t.addr.map(|a| a.to_string()).unwrap_or("-".into()), &s.input.dest_info, &s.dest);
+    println!("[{:?}] {} | {}", s.verdict.level, s.verdict.headline, s.verdict.detail);
+    for (k, n) in s.verdict.notes.iter().enumerate() {
+        if *n != diagnose::Note::None {
+            println!("  hop {}: {n:?}", k + 1);
+        }
+    }
+    println!("adapter {} {:?} {} Mbps gw {:?} rssi {:?} probe {}", link.name, link.kind, link.speed_bps / 1_000_000,
+        link.gateway, link.rssi, core.shared.probes_sent.load(Ordering::Relaxed));
+    if let Some(f) = report {
+        let from = now - core.shared.settings.read().range_ms;
+        let s = view::snapshot(&core.shared, &t, &link, from, now, true, (0, 0));
+        match std::fs::write(&f, report::html_text(&t, &s, from, now)) {
+            Ok(()) => println!("laporan: {f}"),
+            Err(e) => println!("laporan gagal: {e}"),
+        }
+    }
+    drop(t);
+    core.stop();
+}
+
+/// "server:443" berarti TCP; selain itu ping biasa. Alamat IPv6 tidak dianggap punya port.
+pub fn parse_target(s: &str) -> (String, Mode) {
+    let s = s.trim();
+    let s = s.split_once("://").map_or(s, |x| x.1);
+    let s = if s.parse::<std::net::IpAddr>().is_ok() { s } else { s.split('/').next().unwrap_or(s) };
+    match s.rsplit_once(':') {
+        Some((h, p)) if !h.contains(':') && !h.is_empty() => match p.parse() {
+            Ok(p) if p > 0 => (h.into(), Mode::Tcp(p)),
+            _ => (s.into(), Mode::Icmp),
+        },
+        _ => (s.into(), Mode::Icmp),
+    }
+}
+
+fn error_box(msg: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
+    let (m, t) = (notify::wide(msg), notify::wide(notify::TITLE));
+    // SAFETY: kotak pesan biasa.
+    unsafe { MessageBoxW(std::ptr::null_mut(), m.as_ptr(), t.as_ptr(), MB_ICONERROR) };
+}
+
+/// Dua NetLens pada folder data yang sama akan saling menimpa; cukup satu.
+fn already_running() -> bool {
+    use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    // SAFETY: mutex bernama sengaja dibiarkan terbuka sampai proses selesai.
+    unsafe {
+        CreateMutexW(std::ptr::null(), 0, notify::wide("Local\\NetLensSingleInstance").as_ptr());
+        GetLastError() == ERROR_ALREADY_EXISTS
+    }
+}
+
+fn icon() -> egui::IconData {
+    let mut r = png::Decoder::new(std::io::Cursor::new(include_bytes!("../assets/icon.png"))).read_info().expect("ikon");
+    let mut rgba = vec![0; r.output_buffer_size().expect("ikon")];
+    let i = r.next_frame(&mut rgba).expect("ikon");
+    egui::IconData { rgba, width: i.width, height: i.height }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let arg = |k: &str, n: usize| args.iter().position(|a| a == k).and_then(|i| args.get(i + n)).cloned();
+    if args.iter().any(|a| a == "--cek") {
+        let core = Core::start(data_dir(&args), Box::new(|_| {})).expect("mulai");
+        check(core, &arg("--cek", 1).unwrap_or("1.1.1.1".into()), arg("--cek", 2).and_then(|s| s.parse().ok()).unwrap_or(10), arg("--laporan", 1));
+        return;
+    }
+    let shot = arg("--potret", 1).map(|f| {
+        let num = |n| arg("--potret", n).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
+        ui::Shot::new(f.into(), num(2) as u64, num(3))
+    });
+    // Folder data khusus dipakai pengujian dan boleh berjalan berdampingan.
+    let hidden = args.iter().any(|a| a == "--tersembunyi") || shot.is_some();
+    if arg("--data", 1).is_none() && already_running() {
+        notify::focus_main();
+        return;
+    }
+    let tray = notify::Tray::start();
+    let quiet = Arc::new(RwLock::new(None::<Arc<Shared>>));
+    let q2 = quiet.clone();
+    let alert = Box::new(move |a| {
+        if q2.read().as_ref().is_some_and(|s| s.settings.read().notify) {
+            tray.alert(a);
+        }
+    });
+    let core = match Core::start(data_dir(&args), alert) {
+        Ok(c) => c,
+        Err(e) => return error_box(&e),
+    };
+    *quiet.write() = Some(core.shared.clone());
+    if let Some(h) = arg("--target", 1) {
+        for h in h.split(',').filter(|h| !core.shared.targets.read().iter().any(|t| t.read().name == *h)) {
+            let (host, mode) = parse_target(h);
+            core.add(h, &host, mode, 1000);
+        }
+    }
+    let mut vp = egui::ViewportBuilder::default()
+        .with_title(notify::TITLE)
+        .with_icon(icon())
+        .with_inner_size([1280.0, 860.0])
+        .with_min_inner_size([980.0, 620.0]);
+    if hidden {
+        // Di luar layar dan tanpa mengambil fokus, supaya tidak mengganggu pekerjaan pengguna.
+        vp = vp.with_position([-6000.0, -6000.0]).with_active(false).with_taskbar(false);
+    }
+    let opts = eframe::NativeOptions { viewport: vp, centered: false, multisampling: 0, ..Default::default() };
+    let r = eframe::run_native(notify::TITLE, opts, Box::new(move |cc| Ok(Box::new(ui::App::new(&cc.egui_ctx, core, tray, shot)))));
+    if let Err(e) = r {
+        error_box(&format!("Tampilan tidak bisa dibuka: {e}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_parsing() {
+        let p = |s| parse_target(s);
+        assert_eq!(p(" google.com "), ("google.com".into(), Mode::Icmp));
+        assert_eq!(p("https://example.com/login"), ("example.com".into(), Mode::Icmp));
+        assert_eq!(p("192.168.1.2:443"), ("192.168.1.2".into(), Mode::Tcp(443)));
+        assert_eq!(p("2606:4700::1111"), ("2606:4700::1111".into(), Mode::Icmp));
+        assert_eq!(p("host:0"), ("host:0".into(), Mode::Icmp));
+    }
+}
