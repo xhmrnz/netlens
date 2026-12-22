@@ -51,7 +51,7 @@ and type an address such as `example.com`, `192.168.1.10`, or `server:443` for T
 ## The core
 
 ```mermaid
-flowchart LR
+flowchart TB
     P["Probe thread<br>ICMP, all targets and hops"] --> M["In-memory statistics<br>8 bytes per sample"]
     T["TCP thread<br>handshake timing"] --> M
     L["Link sampler<br>adapter, Wi-Fi, traffic"] --> D

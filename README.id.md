@@ -61,7 +61,7 @@ Pemantauan tetap berjalan saat jendela diperkecil, dan berhenti saat jendela dit
 ## Inti aplikasi
 
 ```mermaid
-flowchart LR
+flowchart TB
     P["Thread probe<br>ICMP, semua target dan hop"] --> M["Statistik di memori<br>8 byte per sampel"]
     T["Thread TCP<br>waktu jabat tangan"] --> M
     L["Pembaca koneksi<br>adapter, Wi-Fi, trafik"] --> D
