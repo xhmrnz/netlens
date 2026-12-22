@@ -4,7 +4,7 @@
 
 # NetLens
 
-**Jaringan Anda, sejernih lensa.**
+**Melihat lebih jauh dari sekadar ping, tepat di titik koneksi Anda terganggu.**
 
 Pemantau jaringan yang ringan untuk Windows, ditulis dengan Rust.
 

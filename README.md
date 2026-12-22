@@ -4,7 +4,7 @@
 
 # NetLens
 
-**Your network, in sharp focus.**
+**See beyond the ping, and know exactly where your connection falters.**
 
 A lightweight native network monitor for Windows, written in Rust.
 
