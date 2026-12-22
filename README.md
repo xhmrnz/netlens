@@ -107,16 +107,30 @@ The interface uses [egui](https://github.com/emilk/egui), and history is stored 
 
 ## How light is it?
 
-Measured side by side on the same Windows 11 PC for 50 seconds, December 2026:
+Three runs of 50 to 60 seconds, side by side on the same Windows 11 PC, December 2026:
 
-| | NetLens 0.1.0, 3 targets | PingPlotter Free 5.27.6, 1 target |
-|---|---:|---:|
-| Private memory | **36 MB** | 182 MB |
-| Working set | **188 MB** | 234 MB |
-| CPU, share of one core | **0.22%** | 0.38% |
+| | NetLens 0.2.0, **1 target** | NetLens 0.2.0, 3 targets | PingPlotter Free 5.27.6, 1 target |
+|---|---:|---:|---:|
+| Private memory | **39 MB** | 40 MB | 195 MB |
+| CPU, window open | **0.75%** | 1.3% | 2.0% |
+| CPU, minimized | **0.5%** | not measured | not measured |
 
-PingPlotter's memory is the sum of its two processes. This is one short run on one machine, so treat it as an
-indication. The working set includes graphics driver and Windows libraries.
+CPU is the share of **one** core. On a 6-core, 12-thread processor, 0.75% is about 0.06% in Task Manager.
+
+Where the CPU goes with 1 target:
+
+| Work | CPU |
+|---|---:|
+| Sending and timing pings, to the target and every hop, once per second | 0.21% |
+| Drawing the window, once per second | 0.20% |
+| Graphics driver and Windows | 0.34% |
+
+- **Memory stays bounded.** With a full 30 days of history it was 50 MB for 1 target and 66 MB for 3.
+- **Extra targets cost little memory.** They add CPU, because each one brings its own pings.
+
+PingPlotter is the sum of its two processes, with the settings it had on that PC. These are short runs on one machine, so
+treat them as an indication. Earlier versions of this page showed lower CPU figures for both programs, because the old
+method missed very short bursts of work. These figures count processor cycles.
 
 ## How accurate is it?
 

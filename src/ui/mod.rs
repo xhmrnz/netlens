@@ -48,6 +48,19 @@ fn intervals() -> [(&'static str, u32); 7] {
     ]
 }
 
+/// Berapa lama hasil hitungan dipakai ulang. Makin panjang rentangnya, makin lambat isinya berubah dan makin berat
+/// dihitung; titik grafik yang baru selalu memicu hitung ulang, dan kotak "Sekarang" tidak lewat sini.
+fn fresh_for(range: i64, past: bool) -> Duration {
+    Duration::from_millis(if past { 1500 } else { (range / 5000).clamp(400, 5000) as u64 })
+}
+
+/// Riwayat yang masih pendek melebarkan grafik sedikit demi sedikit. Dibulatkan ke atas (2 sampai 3 persen) supaya
+/// lebarnya tidak berubah setiap detik, karena setiap perubahan memaksa semua kolom dihitung ulang.
+fn whole_steps(age: i64) -> i64 {
+    let unit = 1 << (age / 32).max(1).ilog2();
+    (age + unit - 1) / unit * unit
+}
+
 /// Potret otomatis untuk pengujian tampilan: `--shot file.png detik`.
 pub struct Shot {
     pub path: PathBuf,
@@ -267,7 +280,7 @@ impl App {
         }
         let now = now_ms();
         let first = self.core().shared.find(self.sel).and_then(|t| t.read().dest.first_seen()).unwrap_or(now);
-        let age = ((now - first) * 21 / 20).max(MINUTE);
+        let age = whole_steps(((now - first) * 21 / 20).max(MINUTE));
         (now - self.range.min(age), now)
     }
 
@@ -398,7 +411,7 @@ impl App {
         let n = (range / step).max(1) as usize;
         let start = (to / step + 1) * step - n as i64 * step;
         let key = (self.sel, start, step, n);
-        let fresh = Duration::from_millis(if self.end.is_some() { 1500 } else { 400 });
+        let fresh = fresh_for(range, self.end.is_some());
         if self.cache.as_ref().is_some_and(|c| c.key == key && c.at.elapsed() < fresh) {
             return;
         }
@@ -1494,6 +1507,35 @@ mod tests {
         assert!(!r.has("The connection is healthy"), "target lain mulai tertutup lagi");
         r.click("example.com");
         assert!(!shown(&r));
+        r.app.shutdown();
+    }
+
+    #[test]
+    fn long_ranges_are_recomputed_less_often() {
+        let ms = |min: i64| fresh_for(min * MINUTE, false).as_millis();
+        // Sampai 1 jam tetap diperbarui setiap detik.
+        assert!(ms(5) == 400 && ms(60) < 1000);
+        assert!(ms(6 * 60) > 4000 && ms(30 * 1440) == 5000);
+        // Riwayat yang lebih pendek dari rentangnya tidak melebarkan grafik setiap saat, dan tidak pernah terpotong.
+        let widths: std::collections::HashSet<i64> = (0..60).map(|s| whole_steps(3 * 60 * MINUTE + s * 1000)).collect();
+        assert!(widths.len() <= 2);
+        assert!([MINUTE, 90_001, 7 * MINUTE + 13, 1440 * MINUTE + 1].iter().all(|a| (*a..=*a * 104 / 100).contains(&whole_steps(*a))));
+
+        // Data contoh berisi 3 jam lebih, dilihat dengan rentang 30 hari: 12 gambar dalam 0,6 detik.
+        let ctx = egui::Context::default();
+        let mut r = Rig { app: App::new(&ctx, Core::start_demo().unwrap(), Tray::none(), None), ctx, text: vec![], time: 0.0 };
+        r.app.range = 30 * 1440 * MINUTE;
+        let mut times = std::collections::HashSet::new();
+        for _ in 0..12 {
+            r.frame(vec![]);
+            times.insert(r.app.cache.as_ref().unwrap().at);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(times.len() <= 2, "dihitung ulang {} kali", times.len());
+        // Ganti bahasa tidak boleh menunggu: teks kesimpulan ikut tersimpan di sana.
+        r.app.set_lang(Lang::En);
+        r.frame(vec![]);
+        assert!(!times.contains(&r.app.cache.as_ref().unwrap().at));
         r.app.shutdown();
     }
 
