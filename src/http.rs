@@ -30,7 +30,7 @@ impl Conn {
     pub fn open(host: &str) -> Option<Conn> {
         // SAFETY: semua teks berakhiran nol dan hidup selama panggilan.
         unsafe {
-            let s = handle(WinHttpOpen(wide("NetLens").as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0))?;
+            let s = handle(WinHttpOpen(wide("Pingcardia").as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0))?;
             WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 8000);
             let conn = handle(WinHttpConnect(s.0, wide(host).as_ptr(), 443, 0))?;
             Some(Conn { conn, _session: s })

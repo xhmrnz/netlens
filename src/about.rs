@@ -6,14 +6,14 @@ use windows_sys::Win32::Foundation::FILETIME;
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
 pub const AUTHOR: &str = "xhmrnz";
-pub const REPO: &str = "https://github.com/xhmrnz/netlens";
+pub const REPO: &str = "https://github.com/xhmrnz/pingcardia";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Versi terbaru dibaca dari Cargo.toml di cabang utama, karena NetLens dibagikan sebagai kode sumber.
-const LATEST: (&str, &str) = ("raw.githubusercontent.com", "/xhmrnz/netlens/main/Cargo.toml");
+/// Versi terbaru dibaca dari Cargo.toml di cabang utama, karena Pingcardia dibagikan sebagai kode sumber.
+const LATEST: (&str, &str) = ("raw.githubusercontent.com", "/xhmrnz/pingcardia/main/Cargo.toml");
 
 /// Waktu perubahan terakhir (ms), diisi oleh build.rs.
 pub fn updated() -> i64 {
-    env!("NETLENS_UPDATED").parse::<i64>().unwrap_or(0) * 1000
+    env!("PINGCARDIA_UPDATED").parse::<i64>().unwrap_or(0) * 1000
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -51,7 +51,7 @@ pub fn program_size() -> u64 {
     std::env::current_exe().and_then(std::fs::metadata).map_or(0, |m| m.len())
 }
 
-/// Hanya dipanggil saat pengguna menekan tombolnya; NetLens tidak pernah mengecek sendiri.
+/// Hanya dipanggil saat pengguna menekan tombolnya; Pingcardia tidak pernah mengecek sendiri.
 pub fn check() -> Update {
     match http::text(LATEST.0, LATEST.1).as_deref().and_then(version_in) {
         Some(v) if newer(&v, VERSION) => Update::New(v),
@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn versions_are_read_and_compared_as_numbers() {
-        assert_eq!(version_in("[package]\nname = \"netlens\"\nversion = \"1.2.3\"\n[dependencies]\nx = { version = \"9\" }"), Some("1.2.3".into()));
+        assert_eq!(version_in("[package]\nname = \"pingcardia\"\nversion = \"1.2.3\"\n[dependencies]\nx = { version = \"9\" }"), Some("1.2.3".into()));
         assert_eq!(version_in("<html>login</html>"), None);
         assert!(newer("0.10.0", "0.9.9") && !newer("0.2.0", "0.2.0") && !newer("0.1.9", "0.2.0"));
         assert_eq!(version_in(include_str!("../Cargo.toml")).as_deref(), Some(VERSION));
@@ -96,6 +96,6 @@ mod tests {
     #[ignore]
     fn published_version_can_be_read() {
         assert!(http::text(LATEST.0, LATEST.1).as_deref().and_then(version_in).is_some());
-        assert_eq!(http::text(LATEST.0, "/xhmrnz/netlens/main/tidak-ada"), None);
+        assert_eq!(http::text(LATEST.0, "/xhmrnz/pingcardia/main/tidak-ada"), None);
     }
 }

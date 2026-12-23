@@ -1,4 +1,4 @@
-//! `netlens --demo`: tampilan dengan data contoh. Tidak ada satu paket pun yang dikirim ke jaringan.
+//! `pingcardia --demo`: tampilan dengan data contoh. Tidak ada satu paket pun yang dikirim ke jaringan.
 //!
 //! Alamatnya diambil dari rentang khusus dokumentasi (RFC 5737), nomor AS dari RFC 5398.
 //! Alurnya: sekitar 40 menit lalu ISP kehilangan paket selama 20 menit, lalu pulih.

@@ -35,13 +35,13 @@ fn main() {
             println!("cargo:rerun-if-changed={p}");
         }
     }
-    println!("cargo:rustc-env=NETLENS_UPDATED={}", updated());
-    println!("cargo:rustc-env=NETLENS_RUSTC={}", rustc());
-    println!("cargo:rustc-env=NETLENS_EGUI={}", locked("egui"));
+    println!("cargo:rustc-env=PINGCARDIA_UPDATED={}", updated());
+    println!("cargo:rustc-env=PINGCARDIA_RUSTC={}", rustc());
+    println!("cargo:rustc-env=PINGCARDIA_EGUI={}", locked("egui"));
     let mut r = winresource::WindowsResource::new();
     r.set_icon_with_id("assets/icon.ico", "1");
-    r.set("ProductName", "NetLens");
-    r.set("FileDescription", "NetLens - network monitor");
+    r.set("ProductName", "Pingcardia");
+    r.set("FileDescription", "Pingcardia - network monitor");
     r.set("CompanyName", "xhmrnz");
     r.set("LegalCopyright", "Copyright 2026 xhmrnz, MIT license");
     r.compile().expect("resource Windows");

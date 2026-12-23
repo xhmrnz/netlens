@@ -110,11 +110,11 @@ pub struct App {
     pub diagnosis: bool,
     update: Update,
     update_rx: Option<Receiver<Update>>,
-    /// Tempat NetLens dipasang, dan pemasangan yang sedang berjalan.
+    /// Tempat Pingcardia dipasang, dan pemasangan yang sedang berjalan.
     place: Option<Place>,
     setup: Option<Receiver<Result<(), String>>>,
     started: Instant,
-    /// Memori (MB) dan CPU (% satu inti) NetLens sendiri, satu sampel per detik.
+    /// Memori (MB) dan CPU (% satu inti) Pingcardia sendiri, satu sampel per detik.
     usage: VecDeque<(f32, f32)>,
     usage_last: (Instant, f64),
     /// Bahasa ditanyakan sekali saat pertama dibuka.
@@ -299,7 +299,7 @@ impl App {
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
             logo(ui.painter(), r);
-            ui.label(RichText::new("NetLens").font(bold(18.0)).color(p.ink));
+            ui.label(RichText::new("Pingcardia").font(bold(18.0)).color(p.ink));
             if self.core().demo {
                 ui.label(RichText::new(t!("sample data", "data contoh")).size(12.0).color(p.warn)).on_hover_text(t!("Demo mode: nothing is measured", "Mode demo: tidak ada pengukuran"));
             }
@@ -348,9 +348,9 @@ impl App {
             self.select(id);
         }
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            let mark = tf!("NetLens {} by {}", "NetLens {} oleh {}", about::VERSION, about::AUTHOR);
+            let mark = tf!("Pingcardia {} by {}", "Pingcardia {} oleh {}", about::VERSION, about::AUTHOR);
             let b = ui.add(Button::new(RichText::new(mark).size(11.5).color(p.ink3)).frame(false));
-            if b.on_hover_text(t!("About NetLens", "Tentang NetLens")).clicked() {
+            if b.on_hover_text(t!("About Pingcardia", "Tentang Pingcardia")).clicked() {
                 self.panel = Some(Tab::About);
             }
             if self.adapter(ui, p) {
@@ -869,7 +869,7 @@ impl App {
         let (tx, c2) = (self.saved_tx.clone(), ctx.clone());
         let path = path.unwrap_or_else(|| {
             let _ = std::fs::create_dir_all(crate::report::folder());
-            crate::report::folder().join(format!("NetLens {}.png", crate::report::stamp()))
+            crate::report::folder().join(format!("Pingcardia {}.png", crate::report::stamp()))
         });
         let cb = egui::ScreenshotCallback::new(move |img| {
             let _ = tx.send(png(&path, &img).map(|()| path));
@@ -884,7 +884,7 @@ impl App {
         if let Some(r) = self.setup.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.setup = None;
             let msg = match r {
-                Ok(()) => t!("NetLens is now in the Start menu", "NetLens sekarang ada di menu Start").into(),
+                Ok(()) => t!("Pingcardia is now in the Start menu", "Pingcardia sekarang ada di menu Start").into(),
                 Err(e) => tf!("Could not install: {e}", "Gagal memasang: {e}"),
             };
             self.toast = Some((msg, None, Instant::now()));
@@ -945,11 +945,13 @@ fn logo(q: &Painter, r: Rect) {
     // Warnanya sama di kedua tema, seperti ikon programnya.
     q.rect_filled(r, r.width() * 0.22, theme::LIGHT.blue);
     let w = (r.width() * 0.092).max(2.7);
-    // Denyut jaringan yang membentuk huruf N lalu L.
-    let v = [(0.13, 0.56), (0.33, 0.56), (0.33, 0.23), (0.58, 0.77), (0.73, 0.67), (0.87, 0.67)]
-        .map(|(x, y)| pos2(r.left() + x * r.width(), r.top() + y * r.height()));
-    for a in v {
-        q.circle_filled(a, w / 2.0, Color32::WHITE);
+    // Satu garis denyut yang naik menjadi huruf P. Lengkungnya setengah lingkaran.
+    let bowl = (0..=12).map(|i| (i as f32 / 12.0 * std::f32::consts::PI).sin_cos()).map(|(s, c)| (0.64 + 0.185 * s, 0.405 - 0.185 * c));
+    let v: Vec<Pos2> = [(0.15, 0.62), (0.29, 0.62), (0.42, 0.80), (0.42, 0.22)]
+        .into_iter().chain(bowl).chain([(0.57, 0.59)])
+        .map(|(x, y)| pos2(r.left() + x * r.width(), r.top() + y * r.height())).collect();
+    for a in &v {
+        q.circle_filled(*a, w / 2.0, Color32::WHITE);
     }
     for s in v.windows(2) {
         q.line_segment([s[0], s[1]], Stroke::new(w, Color32::WHITE));
@@ -1267,7 +1269,7 @@ pub(crate) mod tests {
             r
         }
         fn first_launch(name: &str) -> Rig {
-            let dir = std::env::temp_dir().join(format!("netlens-uji-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("pingcardia-uji-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             let core = Core::start(dir, Box::new(|_| {})).unwrap();
             let ctx = egui::Context::default();
@@ -1621,7 +1623,7 @@ pub(crate) mod tests {
         r.frame(vec![]);
         r.frame(vec![]);
         assert!(r.has("Saved reports") && !r.has("Not installed"));
-        let d = std::env::temp_dir().join(format!("netlens-uji-tombol-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("pingcardia-uji-tombol-{}", std::process::id()));
         let place = Place::test(&d);
         r.app.place = Some(place.clone());
         r.frame(vec![]);
@@ -1685,7 +1687,7 @@ pub(crate) mod tests {
         crate::lang::set(Lang::En);
         let mut r = Rig::new("tentang");
         r.click(&format!("by {}", about::AUTHOR));
-        for s in [about::VERSION, "Last update", "Memory", "Program size", "History size", "github.com/xhmrnz/netlens", "Made by xhmrnz"] {
+        for s in [about::VERSION, "Last update", "Memory", "Program size", "History size", "github.com/xhmrnz/pingcardia", "Made by xhmrnz"] {
             assert!(r.has(s), "{s}: {:?}", r.text);
         }
         for (u, s) in [

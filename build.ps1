@@ -1,4 +1,4 @@
-# Builds the NetLens release into dist\NetLens.exe
+# Builds the Pingcardia release into dist\Pingcardia.exe
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
@@ -10,17 +10,17 @@ if (-not (Get-Command windres -ErrorAction SilentlyContinue)) {
 cargo test
 if ($LASTEXITCODE) { throw 'Tests failed' }
 # Hide folder paths so your Windows user name is not stored inside the executable.
-$env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$env:USERPROFILE=~", "--remap-path-prefix=$PSScriptRoot=netlens") -join [char]0x1f
+$env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$env:USERPROFILE=~", "--remap-path-prefix=$PSScriptRoot=pingcardia") -join [char]0x1f
 cargo build --release
 if ($LASTEXITCODE) { throw 'Build failed' }
 New-Item -ItemType Directory -Force dist | Out-Null
-Remove-Item dist\NetLens.old*.exe -Force -ErrorAction SilentlyContinue
-try { Copy-Item target\release\netlens.exe dist\NetLens.exe -Force }
+Remove-Item dist\Pingcardia.old*.exe -Force -ErrorAction SilentlyContinue
+try { Copy-Item target\release\pingcardia.exe dist\Pingcardia.exe -Force }
 catch {
-    # NetLens is running. Windows lets a running file be renamed, so the open window is not disturbed.
-    Rename-Item dist\NetLens.exe "NetLens.old$(Get-Date -Format HHmmss).exe"
-    Copy-Item target\release\netlens.exe dist\NetLens.exe
-    Write-Host 'NetLens is open. Restart it to use the new version.'
+    # Pingcardia is running. Windows lets a running file be renamed, so the open window is not disturbed.
+    Rename-Item dist\Pingcardia.exe "Pingcardia.old$(Get-Date -Format HHmmss).exe"
+    Copy-Item target\release\pingcardia.exe dist\Pingcardia.exe
+    Write-Host 'Pingcardia is open. Restart it to use the new version.'
 }
 $env:CARGO_ENCODED_RUSTFLAGS = $null
-Get-Item dist\NetLens.exe | Select-Object FullName, Length
+Get-Item dist\Pingcardia.exe | Select-Object FullName, Length

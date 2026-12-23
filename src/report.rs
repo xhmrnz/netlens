@@ -17,7 +17,7 @@ fn esc(s: &str) -> String {
 
 pub fn folder() -> PathBuf {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    home.join("Documents").join("NetLens")
+    home.join("Documents").join("Pingcardia")
 }
 
 fn file(t: &Target, ext: &str) -> std::io::Result<PathBuf> {
@@ -143,10 +143,10 @@ th{{color:#56606d;font-weight:600}}.n{{text-align:right;font-variant-numeric:tab
     }
     h.push_str(t!(r#"<h2>How to read this</h2><p class="note">Loss at a middle hop is a problem only if it continues to the target.
 Many routers limit their own ping replies while the traffic passing through is unaffected. The median is the middle value,
-and P95 is the level that 95% of measurements stay under. Made with NetLens.</p></body></html>"#,
+and P95 is the level that 95% of measurements stay under. Made with Pingcardia.</p></body></html>"#,
         r#"<h2>Cara membaca</h2><p class="note">Paket hilang di hop tengah hanya berarti masalah bila berlanjut sampai ke target.
 Banyak router membatasi balasan ping untuk dirinya sendiri, sementara trafik yang lewat tidak terganggu. Median adalah nilai tengah,
-P95 adalah batas yang tidak dilampaui 95% pengukuran. Dibuat dengan NetLens.</p></body></html>"#));
+P95 adalah batas yang tidak dilampaui 95% pengukuran. Dibuat dengan Pingcardia.</p></body></html>"#));
     h
 }
 

@@ -1,27 +1,29 @@
 <div align="center">
 
-<img src="assets/icon.png" width="88" alt="NetLens logo">
+<img src="assets/icon.png" width="88" alt="Pingcardia logo">
 
-# NetLens
+# Pingcardia
 
 **See beyond the ping, and know exactly where your connection falters.**
 
 A lightweight native network monitor for Windows, written in Rust.
 
-[![Download](https://img.shields.io/github/v/release/xhmrnz/netlens?label=download&color=2ea043)](https://github.com/xhmrnz/netlens/releases/latest)
+[![Download](https://img.shields.io/github/v/release/xhmrnz/pingcardia?label=download&color=2ea043)](https://github.com/xhmrnz/pingcardia/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-orange.svg)
 ![Windows](https://img.shields.io/badge/Windows-10_%7C_11-0078d4.svg)
 
 **English** · [Bahasa Indonesia](README.id.md)
 
+<sub>Formerly NetLens. <a href="#coming-from-netlens">What changes for you</a></sub>
+
 </div>
 
-![NetLens showing packet loss that starts at the ISP](docs/overview.png)
+![Pingcardia showing packet loss that starts at the ISP](docs/overview.png)
 
 <sub>Demo mode with made-up data.</sub>
 
-Most ping tools give you numbers and leave the diagnosis to you. NetLens measures every router between you and a
+Most ping tools give you numbers and leave the diagnosis to you. Pingcardia measures every router between you and a
 target, once per second, and turns the result into an answer: **is there a problem, where is it, when did it happen,
 and what can you do about it.**
 
@@ -43,35 +45,41 @@ and what can you do about it.**
 
 ## Try it
 
-1. **[Download NetLens.exe](https://github.com/xhmrnz/netlens/releases/latest/download/NetLens.exe)** (8 MB, 64-bit Windows 10 or 11).
+1. **[Download Pingcardia.exe](https://github.com/xhmrnz/pingcardia/releases/latest/download/Pingcardia.exe)** (8 MB, 64-bit Windows 10 or 11).
 2. Double-click it. It runs right away, no installing needed.
 3. Type an address such as `example.com`, `192.168.1.10`, or `server:443` for TCP.
 
-> **Windows may show "Windows protected your PC".** NetLens is not signed with a paid certificate yet. Click
+> **Windows may show "Windows protected your PC".** Pingcardia is not signed with a paid certificate yet. Click
 > **More info**, then **Run anyway**. To check your download first, compare its SHA-256 with the one on the
-> [release page](https://github.com/xhmrnz/netlens/releases/latest):
+> [release page](https://github.com/xhmrnz/pingcardia/releases/latest):
 >
 > ```powershell
-> Get-FileHash NetLens.exe
+> Get-FileHash Pingcardia.exe
 > ```
 
 To look around without sending anything to your network, open it with sample data:
 
 ```powershell
-.\NetLens.exe --demo
+.\Pingcardia.exe --demo
 ```
 
 Click **Diagnose** at the top to see the verdict. It stays hidden until you ask for it.
 
 ### Install it (optional)
 
-Click the gear, then **Install** under **Program**. NetLens is added to the Start menu and to Windows' list of installed
+Click the gear, then **Install** under **Program**. Pingcardia is added to the Start menu and to Windows' list of installed
 apps, for your account only and without admin rights. You can delete the downloaded file afterwards.
 
-- **Update:** download the new version, close NetLens, open the new file, then click **Update** in the same place.
-- **Remove:** use Windows **Settings > Apps > Installed apps**, or **Uninstall** in NetLens. Your history stays unless you
+- **Update:** download the new version, close Pingcardia, open the new file, then click **Update** in the same place.
+- **Remove:** use Windows **Settings > Apps > Installed apps**, or **Uninstall** in Pingcardia. Your history stays unless you
   choose to delete it too.
-- **From a script:** `NetLens.exe --install` and `NetLens.exe --uninstall --quiet`. The exit code is 0 on success.
+- **From a script:** `Pingcardia.exe --install` and `Pingcardia.exe --uninstall --quiet`. The exit code is 0 on success.
+
+### Coming from NetLens
+
+Pingcardia is NetLens with a new name, starting with version 0.4.0. Close NetLens and open Pingcardia: your targets,
+settings, and history move over by themselves. If NetLens was installed, installing Pingcardia removes it. Reports you
+saved earlier stay in `Documents\NetLens`.
 
 ### Speed test
 
@@ -81,7 +89,7 @@ the line on purpose.
 
 ### Language
 
-On first launch NetLens asks which language you want, English or Indonesian. It uses the region set in Windows only to
+On first launch Pingcardia asks which language you want, English or Indonesian. It uses the region set in Windows only to
 mark a suggestion, and nothing changes until you choose. To switch later, use the **EN / ID** button at the top left or
 the settings. The region is read on your PC only and is never sent anywhere.
 
@@ -104,7 +112,7 @@ flowchart TB
 - **The diagnosis engine** compares each hop with everything behind it, checks whether their losses happen at the same
   time, and looks at your own traffic to recognise a link that is simply full.
 - **TCP answers are verified.** Firewalls, proxies, and antivirus software sometimes answer on behalf of the target.
-  NetLens detects this and tells you the number is not end to end.
+  Pingcardia detects this and tells you the number is not end to end.
 
 ### Why Rust
 
@@ -119,7 +127,7 @@ The interface uses [egui](https://github.com/emilk/egui), and history is stored 
 
 Average of two runs, side by side on the same Windows 11 PC with windows of the same size, December 2026:
 
-| | NetLens 0.2.1, **1 target** | PingPlotter Free 5.28.2, 1 target |
+| | Pingcardia 0.2.1 (then NetLens), **1 target** | PingPlotter Free 5.28.2, 1 target |
 |---|---:|---:|
 | Size on disk | **8.4 MB**, 1 file | 137 MB, 341 files |
 | Private memory, window open | **39 MB** | 196 MB |
@@ -129,7 +137,7 @@ Average of two runs, side by side on the same Windows 11 PC with windows of the 
 
 CPU is the share of **one** core. On a 6-core, 12-thread processor, 0.83% is about 0.07% in Task Manager.
 
-What NetLens spends its CPU on, with 1 target and the window open:
+What Pingcardia spends its CPU on, with 1 target and the window open:
 
 | Work | Share |
 |---|---:|
@@ -149,7 +157,7 @@ programs, because the old method missed very short bursts of work. These figures
 | Check | Result |
 |---|---|
 | **Timing**, against Windows' own figure for the same 181 replies | Median 0.76 ms higher, at most 1.8 ms. Windows reports whole milliseconds only, which explains part of the gap. |
-| **Loss**, against an independent script pinging the same 3 targets at the same time | NetLens 0.9% (4 of 452), script 1.4% (19 of 1,350). The gap is within chance for samples this small. |
+| **Loss**, against an independent script pinging the same 3 targets at the same time | Pingcardia 0.9% (4 of 452), script 1.4% (19 of 1,350). The gap is within chance for samples this small. |
 
 What keeps the numbers honest:
 
@@ -161,9 +169,9 @@ What keeps the numbers honest:
 
 ## Research behind it
 
-NetLens started with a look at existing tools and at how traceroute data is commonly misread.
+Pingcardia started with a look at existing tools and at how traceroute data is commonly misread.
 
-| Source | What we learned | What NetLens does |
+| Source | What we learned | What Pingcardia does |
 |---|---|---|
 | [APNIC: How to properly interpret a traceroute or MTR][apnic] | Loss at a middle hop is a problem only if it continues to the destination | Judges each hop by what happens behind it |
 | [PingPlotter edition comparison][pp] | A capable product; the free edition covers 1 target, 10 minutes of history, and no alerts | Many targets, up to 30 days, and notifications, all free |
@@ -173,7 +181,7 @@ NetLens started with a look at existing tools and at how traceroute data is comm
 | [Microsoft: IcmpSendEcho2][icmp] | One thread can handle many pings asynchronously | Is the basis of the probe engine |
 | [Team Cymru: IP to ASN mapping][cymru] | Network owners can be looked up over DNS | Shows which company runs each public hop |
 
-Edition limits were checked in December 2026 and may change. NetLens is not affiliated with any of these projects.
+Edition limits were checked in December 2026 and may change. Pingcardia is not affiliated with any of these projects.
 Product names belong to their owners.
 
 ## Limitations
@@ -188,10 +196,10 @@ Product names belong to their owners.
 
 ## Privacy
 
-- No account, telemetry, or cloud. History stays in `%LOCALAPPDATA%\NetLens`.
+- No account, telemetry, or cloud. History stays in `%LOCALAPPDATA%\Pingcardia`.
 - **Reports and history contain your network details**: targets, router addresses, device names, and your ISP. Check them
   before sharing.
-- **Check for updates** reads the version number from GitHub, only when you click it. NetLens never checks on its own.
+- **Check for updates** reads the version number from GitHub, only when you click it. Pingcardia never checks on its own.
 - **Speed test** exchanges random data with Cloudflare's test servers, only when you click it. As with any website, Cloudflare
   sees your public IP address.
 - Device names are looked up through your PC's own DNS server, including for local addresses.
@@ -213,12 +221,12 @@ rustup default stable-x86_64-pc-windows-gnu
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-The script runs all tests and writes `dist\NetLens.exe`. It also hides your folder paths, which Rust would otherwise
+The script runs all tests and writes `dist\Pingcardia.exe`. It also hides your folder paths, which Rust would otherwise
 store inside the executable, including your Windows user name.
 
 ## Contributing
 
-NetLens is open source so that anyone can learn from it and help improve it. Bug reports, translations, ideas, and code
+Pingcardia is open source so that anyone can learn from it and help improve it. Bug reports, translations, ideas, and code
 are all welcome, and first-timers too. Start with the [contributing guide](CONTRIBUTING.md).
 
 ## License

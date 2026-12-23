@@ -1,4 +1,4 @@
-# Ikut mengembangkan NetLens
+# Ikut mengembangkan Pingcardia
 
 [English](CONTRIBUTING.md) · **Bahasa Indonesia**
 
@@ -10,9 +10,9 @@ Makasih sudah mau bantu! Tidak harus jago Rust. Lapor bug, bantu terjemahan, ata
 - **Tes yang belum sempat dites.** Sinyal Wi-Fi dan IPv6 di jaringan sungguhan masih butuh orang untuk mencobanya.
 - **Perbaiki atau tambah bahasa.** Teks Inggris dan Indonesia ditulis bersebelahan di kode, contohnya `t!("Save", "Simpan")`.
   Memperbaiki kalimat cocok untuk kontribusi pertama. Kalau mau menambah bahasa baru, buka issue dulu karena makronya perlu diubah.
-- **Perbaiki diagnosisnya.** Kalau kesimpulan NetLens salah, ceritakan jalurnya dan berapa paket yang hilang di tiap hop.
+- **Perbaiki diagnosisnya.** Kalau kesimpulan Pingcardia salah, ceritakan jalurnya dan berapa paket yang hilang di tiap hop.
 
-> **Jaga privasimu.** Laporan, screenshot, dan file `netlens.db` berisi alamat, nama perangkat, dan ISP-mu.
+> **Jaga privasimu.** Laporan, screenshot, dan file `pingcardia.db` berisi alamat, nama perangkat, dan ISP-mu.
 > Hapus dulu bagian itu, atau tunjukkan masalahnya dengan `--demo`.
 
 ## Persiapan
@@ -43,7 +43,7 @@ Kalau exe-nya mau dibagikan, pakai `build.ps1`. Hasil `cargo build --release` bi
 | `src/store.rs`, `src/report.rs` | Riwayat SQLite, laporan HTML, dan CSV |
 | `src/ui/` | Tampilan dan grafik |
 | `src/ui/panels.rs` | Jendela Setelan, Tentang, dan dialog |
-| `src/install.rs`, `src/ui/remove.rs` | Pasang, perbarui, dan hapus NetLens di Windows |
+| `src/install.rs`, `src/ui/remove.rs` | Pasang, perbarui, dan hapus Pingcardia di Windows |
 | `src/about.rs` | Info versi dan cek pembaruan. Yang dibaca adalah `version` di `Cargo.toml` branch `main`, jadi naikkan tiap rilis |
 | `src/speed.rs`, `src/http.rs` | Tes kecepatan, dan HTTPS lewat Windows |
 | `src/lang.rs` | Bahasa dan deteksi lokasi |

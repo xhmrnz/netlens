@@ -1,4 +1,4 @@
-# Contributing to NetLens
+# Contributing to Pingcardia
 
 **English** · [Bahasa Indonesia](CONTRIBUTING.id.md)
 
@@ -10,9 +10,9 @@ Thank you for helping. You do not need to be a Rust expert: bug reports, transla
 - **Test what we could not.** Wi-Fi signal reading and IPv6 on real networks still need testers.
 - **Improve or add a language.** English and Indonesian texts sit side by side in the code, as in `t!("Save", "Simpan")`.
   Better wording is an easy first change. For a new language, open an issue first, since the macros need extending.
-- **Improve the diagnosis.** If NetLens reached the wrong conclusion, describe the path and the loss per hop.
+- **Improve the diagnosis.** If Pingcardia reached the wrong conclusion, describe the path and the loss per hop.
 
-> **Protect your privacy.** Reports, screenshots, and `netlens.db` contain your addresses, device names, and ISP.
+> **Protect your privacy.** Reports, screenshots, and `pingcardia.db` contain your addresses, device names, and ISP.
 > Remove them first, or reproduce the problem with `--demo`.
 
 ## Set up
@@ -43,7 +43,7 @@ Use `build.ps1` for any executable you share. A plain `cargo build --release` st
 | `src/store.rs`, `src/report.rs` | SQLite history, HTML and CSV export |
 | `src/ui/` | Interface and charts |
 | `src/ui/panels.rs` | Settings, About, and dialog windows |
-| `src/install.rs`, `src/ui/remove.rs` | Installs, updates, and removes NetLens in Windows |
+| `src/install.rs`, `src/ui/remove.rs` | Installs, updates, and removes Pingcardia in Windows |
 | `src/about.rs` | About window and update check (reads `version` in `Cargo.toml` on `main`, so raise it with each release) |
 | `src/speed.rs`, `src/http.rs` | Speed test, and HTTPS through Windows |
 | `src/lang.rs` | Languages and region detection |

@@ -12,10 +12,10 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging as wm;
 
-pub const TITLE: &str = "NetLens";
+pub const TITLE: &str = "Pingcardia";
 /// Kelas jendela utama (winit) dan jendela baki, supaya jendela lain yang berjudul sama tidak ikut terpilih.
 pub const MAIN_CLASS: &str = "Window Class";
-pub const TRAY_CLASS: &str = "NetLensTray";
+pub const TRAY_CLASS: &str = "PingcardiaTray";
 const MSG_ALERT: u32 = wm::WM_APP + 1;
 const MSG_TRAY: u32 = wm::WM_APP + 2;
 const MSG_QUIT: u32 = wm::WM_APP + 3;
@@ -64,7 +64,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
 }
 
 fn tip() -> &'static str {
-    t!("NetLens is monitoring the network", "NetLens sedang memantau jaringan")
+    t!("Pingcardia is monitoring the network", "Pingcardia sedang memantau jaringan")
 }
 
 impl Tray {

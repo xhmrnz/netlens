@@ -49,12 +49,12 @@ impl Core {
     pub fn start_demo() -> Result<Core, String> {
         // Tiap sesi demo punya folder sendiri, juga bila ada beberapa dalam satu proses (tes).
         static DEMOS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        Self::launch(std::env::temp_dir().join(format!("NetLens-demo-{}-{}", std::process::id(), DEMOS.fetch_add(1, std::sync::atomic::Ordering::Relaxed))), Box::new(|_| {}), true)
+        Self::launch(std::env::temp_dir().join(format!("Pingcardia-demo-{}-{}", std::process::id(), DEMOS.fetch_add(1, std::sync::atomic::Ordering::Relaxed))), Box::new(|_| {}), true)
     }
 
     fn launch(dir: PathBuf, alert: Box<dyn Fn(engine::Alert) + Send>, demo: bool) -> Result<Core, String> {
         std::fs::create_dir_all(&dir).map_err(|e| tf!("Cannot create the data folder {}: {e}", "Folder data {} tidak bisa dibuat: {e}", dir.display()))?;
-        let db = dir.join("netlens.db");
+        let db = dir.join("pingcardia.db");
         let conn = store::open(&db).map_err(|e| tf!("Cannot open the database {}: {e}", "Database {} tidak bisa dibuka: {e}", db.display()))?;
         let settings = store::load_settings(&conn);
         if let Some(l) = settings.lang {
@@ -145,10 +145,10 @@ fn data_dir(args: &[String]) -> PathBuf {
     {
         return p.into();
     }
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("NetLens")
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Pingcardia")
 }
 
-/// `netlens --check host[:port] [detik] [--report file.html]`: ukur sebentar tanpa jendela.
+/// `pingcardia --check host[:port] [detik] [--report file.html]`: ukur sebentar tanpa jendela.
 fn check(core: Core, host: &str, secs: u64, report: Option<String>) {
     let (h, mode) = parse_target(host);
     let known = core.shared.targets.read().iter().find(|t| t.read().host == h).map(|t| t.read().id);
@@ -208,7 +208,7 @@ fn error_box(msg: &str) {
     unsafe { MessageBoxW(std::ptr::null_mut(), m.as_ptr(), t.as_ptr(), MB_ICONERROR) };
 }
 
-/// Dua NetLens pada folder data yang sama akan saling menimpa; cukup satu.
+/// Dua Pingcardia pada folder data yang sama akan saling menimpa; cukup satu.
 fn already_running() -> bool {
     use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
     use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -226,18 +226,28 @@ fn icon() -> egui::IconData {
     egui::IconData { rgba, width: i.width, height: i.height }
 }
 
-/// `NetLens.exe --uninstall [--quiet]`, dijalankan oleh Windows dari daftar aplikasi.
+/// Ambil alih riwayat dari nama lama. Selama program lama masih terbuka, datanya tidak boleh disentuh.
+fn take_over_history() -> Result<(), String> {
+    let new = data_dir(&[]);
+    if !new.join("pingcardia.db").exists() && install::running(install::OLD_NAME) {
+        return Err(t!("Pingcardia is the new name of NetLens. Close NetLens first, then open Pingcardia again.",
+            "Pingcardia adalah nama baru NetLens. Tutup NetLens dulu, lalu buka lagi Pingcardia.").into());
+    }
+    install::adopt_history(&new.with_file_name(install::OLD_NAME), &new)
+}
+
+/// `Pingcardia.exe --uninstall [--quiet]`, dijalankan oleh Windows dari daftar aplikasi.
 fn uninstall(quiet: bool, lang: Option<String>, shot: Option<ui::Shot>) {
     let Some(place) = install::Place::user() else { return };
     let data = data_dir(&[]);
     // Tanpa SQLITE_OPEN_CREATE: riwayat tidak boleh dibuat bila belum ada.
-    let s = rusqlite::Connection::open_with_flags(data.join("netlens.db"), rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+    let s = rusqlite::Connection::open_with_flags(data.join("pingcardia.db"), rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
         .map(|c| store::load_settings(&c)).unwrap_or_default();
     lang::set(lang.and_then(|l| lang::Lang::parse(&l)).or(s.lang).unwrap_or_default());
     if quiet {
         std::process::exit(place.remove(None).is_err() as i32);
     }
-    let title = t!("Remove NetLens", "Hapus NetLens");
+    let title = t!("Remove Pingcardia", "Hapus Pingcardia");
     let mut vp = egui::ViewportBuilder::default().with_title(title).with_icon(icon())
         .with_inner_size(ui::remove::SIZE).with_resizable(false).with_maximize_button(false).with_minimize_button(false);
     if shot.is_some() {
@@ -253,7 +263,12 @@ fn uninstall(quiet: bool, lang: Option<String>, shot: Option<ui::Shot>) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |k: &str, n: usize| args.iter().position(|a| a == k).and_then(|i| args.get(i + n)).cloned();
+    let own_data = arg("--data", 1).is_some();
     if args.iter().any(|a| a == "--check") {
+        if !own_data && let Err(e) = take_over_history() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
         let core = Core::start(data_dir(&args), Box::new(|_| {})).expect("mulai");
         check(core, &arg("--check", 1).unwrap_or("1.1.1.1".into()), arg("--check", 2).and_then(|s| s.parse().ok()).unwrap_or(10), arg("--report", 1));
         return;
@@ -267,7 +282,7 @@ fn main() {
     let demo = args.iter().any(|a| a == "--demo");
     let uninstalling = args.iter().any(|a| a == "--uninstall");
     let installing = args.iter().any(|a| a == "--install");
-    if !uninstalling && !installing && !demo && arg("--data", 1).is_none() && already_running() {
+    if !uninstalling && !installing && !demo && !own_data && already_running() {
         notify::focus_main();
         return;
     }
@@ -278,6 +293,9 @@ fn main() {
     }
     if uninstalling {
         return uninstall(args.iter().any(|a| a == "--quiet"), arg("--lang", 1), shot);
+    }
+    if !demo && !own_data && let Err(e) = take_over_history() {
+        return error_box(&e);
     }
     let tray = notify::Tray::start();
     let quiet = Arc::new(RwLock::new(None::<Arc<Shared>>));

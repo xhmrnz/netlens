@@ -23,7 +23,7 @@ const IP_REQ_TIMED_OUT: u32 = 11010;
 const UNREACHABLE: std::ops::RangeInclusive<u32> = 11002..=11005;
 const IP6_TIME_EXCEEDED: u32 = 11041;
 
-const PAYLOAD: [u8; 32] = *b"NetLens latency probe 0123456789";
+const PAYLOAD: [u8; 32] = *b"Pingcardia latency probe 0123456";
 const REPLY_LEN: usize = 256;
 
 #[repr(C, align(16))]

@@ -1,4 +1,4 @@
-//! Jendela kecil untuk menghapus NetLens, dibuka oleh Windows lewat `NetLens.exe --uninstall`.
+//! Jendela kecil untuk menghapus Pingcardia, dibuka oleh Windows lewat `Pingcardia.exe --uninstall`.
 
 use super::panels::{mb, row, rule, toggle};
 use super::theme::{self, Pal, bold};
@@ -34,14 +34,14 @@ impl Remove {
     pub fn new(ctx: &egui::Context, place: Place, data: PathBuf, dark: bool, shot: Option<Shot>) -> Self {
         theme::install_fonts(ctx);
         theme::apply(ctx, dark);
-        let size = std::fs::metadata(data.join("netlens.db")).map_or(0, |m| m.len());
+        let size = std::fs::metadata(data.join("pingcardia.db")).map_or(0, |m| m.len());
         Remove { place, data, size, history: false, step: Step::Ask, dark, shot }
     }
 
     fn start(&mut self, ctx: &egui::Context) {
         let (tx, rx) = channel();
         let (place, data, ctx) = (self.place.clone(), self.history.then(|| self.data.clone()), ctx.clone());
-        // Di thread sendiri, karena menunggu NetLens yang masih terbuka bisa makan beberapa detik.
+        // Di thread sendiri, karena menunggu Pingcardia yang masih terbuka bisa makan beberapa detik.
         std::thread::spawn(move || {
             let _ = tx.send(place.remove(data.as_deref()));
             ctx.request_repaint();
@@ -84,10 +84,10 @@ impl Remove {
                     ui.vertical(|ui| {
                         ui.add_space(2.0);
                         let (a, b, c) = match &self.step {
-                            Step::Done(_) => (t!("NetLens was removed", "NetLens sudah dihapus").into(), String::new(), p.ink2),
-                            Step::Failed(e) => (t!("Could not remove NetLens", "NetLens tidak bisa dihapus").into(), e.clone(), p.bad),
-                            Step::Busy(_) => (t!("Removing NetLens", "Menghapus NetLens").into(), String::new(), p.ink2),
-                            Step::Ask => (t!("Remove NetLens from this PC?", "Hapus NetLens dari komputer ini?").to_string(),
+                            Step::Done(_) => (t!("Pingcardia was removed", "Pingcardia sudah dihapus").into(), String::new(), p.ink2),
+                            Step::Failed(e) => (t!("Could not remove Pingcardia", "Pingcardia tidak bisa dihapus").into(), e.clone(), p.bad),
+                            Step::Busy(_) => (t!("Removing Pingcardia", "Menghapus Pingcardia").into(), String::new(), p.ink2),
+                            Step::Ask => (t!("Remove Pingcardia from this PC?", "Hapus Pingcardia dari komputer ini?").to_string(),
                                 tf!("Version {}", "Versi {}", crate::about::VERSION), p.ink2),
                         };
                         ui.label(RichText::new(a).font(bold(15.5)).color(p.ink));
@@ -161,11 +161,11 @@ mod tests {
     fn history_goes_only_when_asked() {
         crate::lang::set(crate::lang::Lang::En);
         for wipe in [false, true] {
-            let d = std::env::temp_dir().join(format!("netlens-uji-hapus-{wipe}-{}", std::process::id()));
+            let d = std::env::temp_dir().join(format!("pingcardia-uji-hapus-{wipe}-{}", std::process::id()));
             let (place, data) = (Place::test(&d), d.join("data"));
             std::fs::create_dir_all(&data).unwrap();
-            std::fs::write(data.join("netlens.db"), b"x").unwrap();
-            place.install(&data.join("netlens.db")).unwrap();
+            std::fs::write(data.join("pingcardia.db"), b"x").unwrap();
+            place.install(&data.join("pingcardia.db")).unwrap();
             let ctx = egui::Context::default();
             let mut a = Remove::new(&ctx, place.clone(), data.clone(), true, None);
             frame(&ctx, &mut a, vec![]);
@@ -180,7 +180,7 @@ mod tests {
             click(&ctx, &mut a, at("Remove"));
             let t = Instant::now();
             while !matches!(a.step, Step::Done(_)) {
-                // Riwayat tes ini tidak terkait NetLens yang mungkin sedang dibuka di komputer yang sama.
+                // Riwayat tes ini tidak terkait Pingcardia yang mungkin sedang dibuka di komputer yang sama.
                 if let Step::Failed(e) = &a.step {
                     assert!(wipe && e.contains("still open"), "{e}");
                     break;
@@ -190,7 +190,7 @@ mod tests {
                 frame(&ctx, &mut a, vec![]);
             }
             if matches!(a.step, Step::Done(_)) {
-                assert_eq!((data.join("netlens.db").exists(), place.state()), (!wipe, State::Absent));
+                assert_eq!((data.join("pingcardia.db").exists(), place.state()), (!wipe, State::Absent));
             }
             let _ = place.remove(None);
             while place.exe().exists() && t.elapsed().as_secs() < 30 {

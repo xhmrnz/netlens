@@ -1,8 +1,8 @@
-//! Memasang NetLens untuk satu pengguna: file program, pintasan menu Start, dan pendaftaran di Windows.
+//! Memasang Pingcardia untuk satu pengguna: file program, pintasan menu Start, dan pendaftaran di Windows.
 //! Semuanya berada di folder dan registry milik pengguna, jadi tidak perlu hak admin.
 
-use crate::notify::{MAIN_CLASS, TITLE, TRAY_CLASS, wide};
-use crate::{about, t};
+use crate::notify::{MAIN_CLASS, TITLE, wide};
+use crate::{about, t, tf};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
@@ -20,9 +20,10 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
 use windows_sys::core::{GUID, HRESULT, PCWSTR};
 
-/// Penanda bahwa NetLens sedang berjalan pada folder data biasa.
-pub const MUTEX: &str = "Local\\NetLensSingleInstance";
-const EXE: &str = "NetLens.exe";
+/// Penanda bahwa Pingcardia sedang berjalan pada folder data biasa.
+pub const MUTEX: &str = "Local\\PingcardiaSingleInstance";
+/// Nama aplikasi ini sebelum versi 0.4.0.
+pub const OLD_NAME: &str = "NetLens";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Tempat pemasangan. Tes memakai tempat lain supaya tidak menyentuh pemasangan yang asli.
@@ -31,6 +32,10 @@ pub struct Place {
     dir: PathBuf,
     link: PathBuf,
     key: String,
+    /// Nama program: dipakai untuk file, judul jendela, dan ikon bakinya.
+    name: &'static str,
+    /// Pemasangan dengan nama lama, dicabut setelah yang baru terpasang.
+    old: Option<Box<Place>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,22 +48,28 @@ pub enum State {
 
 impl Place {
     pub fn user() -> Option<Place> {
+        Some(Place { old: Some(Box::new(Self::named(OLD_NAME)?)), ..Self::named(TITLE)? })
+    }
+
+    fn named(name: &'static str) -> Option<Place> {
         let var = |k| std::env::var_os(k).map(PathBuf::from).filter(|p| p.is_absolute());
         Some(Place {
-            dir: var("LOCALAPPDATA")?.join("Programs").join(TITLE),
-            link: var("APPDATA")?.join("Microsoft\\Windows\\Start Menu\\Programs\\NetLens.lnk"),
-            key: "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NetLens".into(),
+            dir: var("LOCALAPPDATA")?.join("Programs").join(name),
+            link: var("APPDATA")?.join("Microsoft\\Windows\\Start Menu\\Programs").join(format!("{name}.lnk")),
+            key: format!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{name}"),
+            name,
+            old: None,
         })
     }
 
     #[cfg(test)]
     pub fn test(d: &Path) -> Place {
         let name = d.file_name().unwrap().to_string_lossy();
-        Place { dir: d.join("program"), link: d.join("menu").join("NetLens.lnk"), key: format!("Software\\NetLens-uji {name}") }
+        Place { dir: d.join("program"), link: d.join("menu").join("Pingcardia.lnk"), key: format!("Software\\Pingcardia-uji {name}"), name: TITLE, old: None }
     }
 
     pub fn exe(&self) -> PathBuf {
-        self.dir.join(EXE)
+        self.dir.join(format!("{}.exe", self.name))
     }
 
     pub fn state(&self) -> State {
@@ -78,6 +89,10 @@ impl Place {
             let _ = patient(|| gone(std::fs::remove_file(self.exe())));
             let _ = patient(|| gone(std::fs::remove_dir(&self.dir)));
         }
+        if let Some(old) = self.old.as_ref().filter(|o| r.is_ok() && o.state() != State::Absent) {
+            // Yang baru sudah terpasang, jadi kegagalan di sini tidak membatalkannya.
+            let _ = old.remove(None);
+        }
         r
     }
 
@@ -86,7 +101,7 @@ impl Place {
         let exe = self.exe();
         if !same(program, &exe) {
             std::fs::create_dir_all(&self.dir).map_err(text)?;
-            let new = self.dir.join("NetLens.new");
+            let new = self.dir.join("Pingcardia.new");
             let data = std::fs::read(program).map_err(text)?;
             // Tulis dulu ke nama lain, supaya versi lama tetap utuh bila gagal di tengah jalan.
             if let Err(e) = std::fs::write(&new, data).and_then(|_| patient(|| std::fs::rename(&new, &exe))) {
@@ -125,8 +140,8 @@ impl Place {
     /// Hapus pemasangan. `history` = folder data yang ikut dihapus.
     /// File programnya dihapus sesaat setelah proses ini selesai, karena mungkin sedang dipakai.
     pub fn remove(&self, history: Option<&Path>) -> Result<(), String> {
-        let open = || t!("NetLens is still open. Close it, then try again.", "NetLens masih terbuka. Tutup dulu, lalu coba lagi.").to_string();
-        if !close_running(&self.exe()) || (history.is_some() && running()) {
+        let open = || t!("Pingcardia is still open. Close it, then try again.", "Pingcardia masih terbuka. Tutup dulu, lalu coba lagi.").to_string();
+        if !close_running(self.name, &self.exe()) || (history.is_some() && running(self.name)) {
             return Err(open());
         }
         if let Some(d) = history {
@@ -146,14 +161,14 @@ impl Place {
     }
 
     /// Program yang sedang berjalan tidak bisa menghapus dirinya, jadi cmd yang menghapusnya sesudah selesai.
-    /// Hanya file NetLens yang dihapus; foldernya ikut terhapus bila memang kosong.
+    /// Hanya file Pingcardia yang dihapus; foldernya ikut terhapus bila memang kosong.
     fn delete_program(&self) -> std::io::Result<()> {
         use std::os::windows::process::CommandExt;
         let sys = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32");
         std::process::Command::new(sys.join("cmd.exe"))
-            .raw_arg(r#"/d /s /c "for /l %i in (1,1,30) do @(del /f /q "%NL_FILE%" 2>nul & if exist "%NL_FILE%" (ping.exe -n 2 127.0.0.1 >nul) else (rd "%NL_DIR%" 2>nul & exit))""#)
-            .env("NL_FILE", self.exe())
-            .env("NL_DIR", &self.dir)
+            .raw_arg(r#"/d /s /c "for /l %i in (1,1,30) do @(del /f /q "%PC_FILE%" 2>nul & if exist "%PC_FILE%" (ping.exe -n 2 127.0.0.1 >nul) else (rd "%PC_DIR%" 2>nul & exit))""#)
+            .env("PC_FILE", self.exe())
+            .env("PC_DIR", &self.dir)
             .current_dir(sys)
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
@@ -205,19 +220,39 @@ fn same(a: &Path, b: &Path) -> bool {
     f(a).is_some_and(|x| Some(x) == f(b))
 }
 
-/// Hanya file riwayat NetLens; file lain di folder itu dibiarkan.
+/// Pindahkan riwayat dari masa aplikasi ini masih bernama NetLens. Hanya terjadi sekali: riwayat baru tidak pernah ditimpa.
+/// Bila gagal, file lamanya tetap utuh di tempatnya.
+pub fn adopt_history(old: &Path, new: &Path) -> Result<(), String> {
+    let (from, to) = (old.join("netlens.db"), new.join("pingcardia.db"));
+    if to.exists() || !from.exists() {
+        return Ok(());
+    }
+    let fail = |e: String| tf!("Cannot move the history from {}: {e}", "Riwayat dari {} tidak bisa dipindahkan: {e}", old.display());
+    // Satukan dulu catatan yang masih di file -wal, supaya cukup satu file yang dipindahkan.
+    let mode = rusqlite::Connection::open_with_flags(&from, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .and_then(|c| c.query_row("PRAGMA journal_mode=DELETE", [], |r| r.get::<_, String>(0)))
+        .map_err(|e| fail(e.to_string()))?;
+    if mode != "delete" {
+        return Err(fail(mode));
+    }
+    std::fs::create_dir_all(new).and_then(|_| patient(|| std::fs::rename(&from, &to))).map_err(|e| fail(e.to_string()))?;
+    let _ = std::fs::remove_dir(old);
+    Ok(())
+}
+
+/// Hanya file riwayat Pingcardia; file lain di folder itu dibiarkan.
 fn delete_history(dir: &Path) -> std::io::Result<()> {
-    for f in ["netlens.db", "netlens.db-wal", "netlens.db-shm"] {
+    for f in ["pingcardia.db", "pingcardia.db-wal", "pingcardia.db-shm"] {
         patient(|| gone(std::fs::remove_file(dir.join(f))))?;
     }
     let _ = std::fs::remove_dir(dir);
     Ok(())
 }
 
-fn running() -> bool {
+pub fn running(name: &str) -> bool {
     // SAFETY: handle langsung ditutup lagi.
     unsafe {
-        let h = OpenMutexW(PROCESS_SYNCHRONIZE, 0, wide(MUTEX).as_ptr());
+        let h = OpenMutexW(PROCESS_SYNCHRONIZE, 0, wide(&format!("Local\\{name}SingleInstance")).as_ptr());
         !h.is_null() && CloseHandle(h) != 0
     }
 }
@@ -239,13 +274,13 @@ fn windows_of(class: &str, title: Option<&str>) -> Vec<(HWND, u32)> {
     }
 }
 
-/// Minta NetLens yang berjalan dari `exe` menutup diri seperti biasa, supaya datanya tersimpan.
+/// Minta Pingcardia yang berjalan dari `exe` menutup diri seperti biasa, supaya datanya tersimpan.
 /// `false` bila masih terbuka setelah 20 detik. Program lain tidak disentuh.
-fn close_running(exe: &Path) -> bool {
+fn close_running(name: &str, exe: &Path) -> bool {
     let mut all = true;
     // SAFETY: handle proses hanya dipakai untuk membaca nama dan menunggu, lalu ditutup.
     unsafe {
-        for (_, pid) in windows_of(TRAY_CLASS, None).into_iter().filter(|w| w.1 != GetCurrentProcessId()) {
+        for (_, pid) in windows_of(&format!("{name}Tray"), None).into_iter().filter(|w| w.1 != GetCurrentProcessId()) {
             let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, pid);
             if p.is_null() {
                 continue;
@@ -255,7 +290,7 @@ fn close_running(exe: &Path) -> bool {
             if QueryFullProcessImageNameW(p, 0, b.as_mut_ptr(), &mut n) != 0
                 && same(Path::new(&String::from_utf16_lossy(&b[..n as usize])), exe)
             {
-                for (h, _) in windows_of(MAIN_CLASS, Some(TITLE)).into_iter().filter(|w| w.1 == pid) {
+                for (h, _) in windows_of(MAIN_CLASS, Some(name)).into_iter().filter(|w| w.1 == pid) {
                     PostMessageW(h, WM_CLOSE, 0, 0);
                 }
                 all &= WaitForSingleObject(p, 20_000) == WAIT_OBJECT_0;
@@ -328,7 +363,7 @@ mod tests {
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("netlens-pasang {name} & 100% {}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("pingcardia-pasang {name} & 100% {}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -347,7 +382,7 @@ mod tests {
         assert_eq!(p.read("Publisher").as_deref(), Some("xhmrnz"));
         assert_eq!(p.read("UninstallString"), Some(format!("\"{}\" --uninstall", p.exe().display())));
         let link = std::fs::read(&p.link).unwrap();
-        let name: Vec<u8> = EXE.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let name: Vec<u8> = "Pingcardia.exe".encode_utf16().flat_map(u16::to_le_bytes).collect();
         assert!(link.starts_with(&[0x4c, 0, 0, 0]) && link.windows(name.len()).any(|w| w == name));
 
         // Versi lama di registry: tawarkan pembaruan, lalu file lamanya terganti.
@@ -364,7 +399,7 @@ mod tests {
         // File lain di folder program dan folder riwayat tidak ikut terhapus.
         let data = d.join("data");
         std::fs::create_dir_all(&data).unwrap();
-        for f in [p.dir.join("catatan.txt"), data.join("netlens.db"), data.join("netlens.db-wal"), data.join("foto.jpg")] {
+        for f in [p.dir.join("catatan.txt"), data.join("pingcardia.db"), data.join("pingcardia.db-wal"), data.join("foto.jpg")] {
             std::fs::write(f, b"x").unwrap();
         }
         delete_history(&data).unwrap();
@@ -375,10 +410,71 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
         assert!(!p.exe().exists() && p.dir.join("catatan.txt").exists());
-        assert!(!data.join("netlens.db").exists() && !data.join("netlens.db-wal").exists() && data.join("foto.jpg").exists());
+        assert!(!data.join("pingcardia.db").exists() && !data.join("pingcardia.db-wal").exists() && data.join("foto.jpg").exists());
         assert!(program.exists());
         // Menghapus yang sudah tidak ada bukan kesalahan.
         p.remove(None).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn installing_replaces_the_app_under_its_old_name() {
+        let d = folder("ganti nama");
+        let old = Place { name: OLD_NAME, link: d.join("menu").join("NetLens.lnk"), key: "Software\\Pingcardia-uji nama lama".into(), ..Place::test(&d.join("lama")) };
+        let new = Place { old: Some(Box::new(old.clone())), ..Place::test(&d) };
+        let program = d.join("unduhan.exe");
+        std::fs::write(&program, b"x").unwrap();
+        old.install(&program).unwrap();
+        assert!(old.exe().ends_with("NetLens.exe") && old.exe().exists() && old.link.exists());
+        // Pemasangan yang gagal tidak menyentuh yang lama.
+        assert!(new.install(&d.join("tidak-ada.exe")).is_err());
+        assert_eq!(old.state(), State::Installed(about::VERSION.into()));
+        new.install(&program).unwrap();
+        assert_eq!((new.state(), old.state()), (State::Installed(about::VERSION.into()), State::Absent));
+        assert!(new.exe().exists() && new.link.exists() && !old.link.exists());
+        let t = std::time::Instant::now();
+        while old.exe().exists() && t.elapsed().as_secs() < 20 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(!old.exe().exists());
+        new.unregister().unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn history_moves_once_and_is_never_overwritten() {
+        let d = folder("riwayat");
+        let (old, new) = (d.join("NetLens"), d.join("Pingcardia"));
+        adopt_history(&old, &new).unwrap();
+        assert!(!new.exists());
+
+        std::fs::create_dir_all(&old).unwrap();
+        let count = |f: &Path| rusqlite::Connection::open(f).unwrap().query_row("SELECT COUNT(*) FROM targets", [], |r| r.get::<_, i64>(0)).unwrap();
+        let c = crate::store::open(&old.join("netlens.db")).unwrap();
+        c.execute_batch("INSERT INTO targets VALUES(1,'a','a','icmp',1000,0),(2,'b','b','icmp',1000,0)").unwrap();
+        // Masih dipakai: ditolak, dan datanya tetap di tempat lama.
+        assert!(old.join("netlens.db-wal").exists() && adopt_history(&old, &new).is_err());
+        assert!(old.join("netlens.db").exists() && !new.join("pingcardia.db").exists());
+        // Program berhenti mendadak: catatan di file -wal ikut pindah.
+        let crash = d.join("mendadak");
+        std::fs::create_dir_all(&crash).unwrap();
+        for f in ["netlens.db", "netlens.db-wal"] {
+            std::fs::copy(old.join(f), crash.join(f)).unwrap();
+        }
+        drop(c);
+        adopt_history(&crash, &d.join("dari mendadak")).unwrap();
+        assert_eq!(count(&d.join("dari mendadak").join("pingcardia.db")), 2);
+
+        adopt_history(&old, &new).unwrap();
+        assert_eq!(count(&new.join("pingcardia.db")), 2);
+        assert!(!old.exists());
+
+        // Riwayat lama yang muncul lagi tidak menimpa yang baru.
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("netlens.db"), b"lain").unwrap();
+        adopt_history(&old, &new).unwrap();
+        assert_eq!(count(&new.join("pingcardia.db")), 2);
+        assert!(old.join("netlens.db").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -419,7 +515,7 @@ mod tests {
         assert!(!p.dir.exists());
         // Pintasan tidak bisa dibuat karena "folder"-nya ternyata sebuah file.
         std::fs::write(d.join("bukan-folder"), b"x").unwrap();
-        p.link = d.join("bukan-folder").join("NetLens.lnk");
+        p.link = d.join("bukan-folder").join("Pingcardia.lnk");
         std::fs::write(d.join("a.exe"), b"x").unwrap();
         assert!(p.install(&d.join("a.exe")).is_err());
         assert!(!p.dir.exists() && p.read("DisplayName").is_none());

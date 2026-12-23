@@ -187,7 +187,7 @@ fn thousands(n: u64) -> String {
 
 const KEEP: [u32; 8] = [7, 14, 30, 60, 90, 180, 365, 730];
 
-/// Pemakaian sumber daya NetLens sendiri: angka sekarang, puncak, dan jejak dua menit terakhir.
+/// Pemakaian sumber daya Pingcardia sendiri: angka sekarang, puncak, dan jejak dua menit terakhir.
 fn trace(q: &Painter, p: &Pal, r: Rect, label: &str, unit: &str, data: &[f32], floor: f32) {
     let now = data.last().copied().unwrap_or(0.0);
     let peak = data.iter().copied().fold(0.0, f32::max);
@@ -486,7 +486,7 @@ impl App {
         }
     }
 
-    /// Pasang, perbarui, atau hapus NetLens di komputer ini.
+    /// Pasang, perbarui, atau hapus Pingcardia di komputer ini.
     fn program_row(&mut self, ui: &mut Ui, p: &Pal, place: &Place) {
         let (label, hint, action) = match place.state() {
             State::Absent => (t!("Not installed", "Belum terpasang"),
@@ -534,7 +534,7 @@ impl App {
         let q = ui.painter();
         logo(q, Rect::from_min_size(pos2(r.left() + PAD, r.top() + 20.0), vec2(52.0, 52.0)));
         let x = r.left() + PAD + 68.0;
-        q.text(pos2(x, r.top() + 35.0), Align2::LEFT_CENTER, "NetLens", tech(26.0), p.ink);
+        q.text(pos2(x, r.top() + 35.0), Align2::LEFT_CENTER, "Pingcardia", tech(26.0), p.ink);
         q.text(pos2(x, r.top() + 61.0), Align2::LEFT_CENTER, tf!("Made by {}", "Dibuat oleh {}", about::AUTHOR), font(13.0), p.ink2);
         let mut c = ui.new_child(UiBuilder::new()
             .max_rect(Rect::from_min_max(pos2(r.center().x, r.top() + 20.0), pos2(r.right() - PAD, r.bottom() - 16.0)))
@@ -567,8 +567,8 @@ impl App {
             (t!("License", "Lisensi"), "MIT".into()),
         ]);
         block(q, p, cell(1.0, 0.0), t!("Built with", "Dibuat dengan"), &[
-            ("Rust", env!("NETLENS_RUSTC").into()),
-            ("egui", env!("NETLENS_EGUI").into()),
+            ("Rust", env!("PINGCARDIA_RUSTC").into()),
+            ("egui", env!("PINGCARDIA_EGUI").into()),
             ("SQLite", rusqlite::version().into()),
         ]);
         block(q, p, cell(0.0, 1.0), t!("This session", "Sesi ini"), &[
